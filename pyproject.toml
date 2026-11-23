@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sudoku-solver"
+dynamic = ["version"]  # lida de sudoku.__version__ (fonte única)
+description = "Resolução de Sudoku como CSP: backtracking, forward checking, AC-3, MRV/LCV e min-conflicts (IMD3001)."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+    { name = "Hélio Filho" },
+    { name = "Matheus Henrique" },
+    { name = "Rafael Fernandes" },
+    { name = "Tobias Lopes" },
+]
+dependencies = [
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+# Ferramentas para rodar os experimentos e gerar os gráficos.
+experiments = [
+    "matplotlib>=3.8",
+    "ortools>=9.10",  # CP-SAT, usado apenas como referência de comparação
+]
+# Ferramentas de desenvolvimento (testes e lint).
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.6",
+]
+
+[tool.setuptools.dynamic]
+version = { attr = "sudoku.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "slow: testes lentos (ex.: rodam sobre muitos puzzles); pule com -m 'not slow'",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
