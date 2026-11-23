@@ -33,6 +33,31 @@ Os algoritmos serão avaliados utilizando conjuntos públicos de Sudokus, consid
 - Taxa de sucesso na resolução;
 - Desempenho em diferentes níveis de dificuldade.
 
+## 🚀 Instalação e testes
+
+Requer Python 3.10+.
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+source .venv/bin/activate      # Linux/macOS
+
+pip install -e ".[dev]"          # pacote + pytest/ruff
+pip install -e ".[dev,experiments]"  # + matplotlib e OR-Tools
+
+python -m pytest                 # roda os testes
+```
+
+## 📁 Estrutura
+
+```
+src/sudoku/     Código do solver
+tests/          Testes (pytest)
+experiments/    Scripts de experimentos e gráficos
+datasets/       Puzzles (ver datasets/README.md)
+docs/           Relatório e documentação
+```
+
 ## 👥 Equipe
 
 - Hélio Filho

@@ -1,0 +1,56 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Build / empacotamento
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+wheels/
+
+# Ambientes virtuais
+.venv/
+venv/
+env/
+ENV/
+
+# Testes e cobertura
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.tox/
+.nox/
+
+# Ferramentas
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# IDEs e sistema operacional
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Variáveis de ambiente / segredos
+.env
+.env.*
+
+# --- Dados e resultados ---
+# Datasets grandes (ex.: Kaggle "9 Million Sudoku Puzzles") não vão para o git.
+# Veja datasets/README.md para saber como baixá-los.
+datasets/raw/
+datasets/**/*.zip
+datasets/**/*.csv
+
+# Saídas geradas pelos experimentos
+experiments/results/
+experiments/figures/
