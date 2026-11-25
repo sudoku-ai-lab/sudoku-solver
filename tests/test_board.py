@@ -99,25 +99,39 @@ def test_invalid_board_error_is_a_value_error():
         Board.from_string("123")
 
 
-def test_rejects_repeated_given_in_same_row():
-    text = "55" + "0" * 79  # (0,0) e (0,1)
-
-    with pytest.raises(InvalidBoardError, match=r"valor 5.*linha 0"):
-        Board.from_string(text)
-
-
-def test_rejects_repeated_given_in_same_column():
-    text = "5" + "0" * 8 + "5" + "0" * 71  # (0,0) e (1,0)
-
-    with pytest.raises(InvalidBoardError, match=r"valor 5.*coluna 0"):
-        Board.from_string(text)
-
-
 def _with_fives_at(*indices):
     cells = ["0"] * 81
     for i in indices:
         cells[i] = "5"
     return "".join(cells)
+
+
+# Linhas e colunas testadas no começo, no meio e no fim da grade, para pegar
+# erros que deixem a última linha ou coluna de fora da verificação.
+@pytest.mark.parametrize(
+    "first, second, row",
+    [
+        (0, 1, 0),  # (0,0) e (0,1)
+        (36, 41, 4),  # (4,0) e (4,5)
+        (72, 80, 8),  # (8,0) e (8,8)
+    ],
+)
+def test_rejects_repeated_given_in_same_row(first, second, row):
+    with pytest.raises(InvalidBoardError, match=rf"valor 5.*linha {row}"):
+        Board.from_string(_with_fives_at(first, second))
+
+
+@pytest.mark.parametrize(
+    "first, second, col",
+    [
+        (0, 9, 0),  # (0,0) e (1,0)
+        (4, 76, 4),  # (0,4) e (8,4)
+        (8, 53, 8),  # (0,8) e (5,8)
+    ],
+)
+def test_rejects_repeated_given_in_same_column(first, second, col):
+    with pytest.raises(InvalidBoardError, match=rf"valor 5.*coluna {col}"):
+        Board.from_string(_with_fives_at(first, second))
 
 
 @pytest.mark.parametrize(
@@ -264,6 +278,40 @@ def test_board_does_not_share_the_list_it_was_built_from():
     cells[2] = 4
 
     assert board.get(0, 2) == 0
+
+
+def test_givens_survive_filling_and_clearing_every_empty_cell():
+    board = Board.from_string(PUZZLE)
+    empty_cells = [divmod(i, 9) for i, ch in enumerate(PUZZLE) if ch == "0"]
+
+    for row, col in empty_cells:
+        board.set(row, col, int(SOLUTION[row * 9 + col]))
+    assert board.to_string() == SOLUTION
+
+    for row, col in empty_cells:
+        board.set(row, col, 0)
+    assert board.to_string() == PUZZLE
+    assert len(board.givens) == 30
+
+
+def test_every_given_rejects_changes():
+    board = Board.from_string(PUZZLE)
+    given_cells = [divmod(i, 9) for i, ch in enumerate(PUZZLE) if ch != "0"]
+
+    for row, col in given_cells:
+        with pytest.raises(GivenCellError):
+            board.set(row, col, 0)
+
+    assert board.to_string() == PUZZLE
+
+
+def test_givens_cannot_be_changed_from_outside():
+    board = Board.from_string(PUZZLE)
+
+    with pytest.raises(AttributeError):
+        board.givens.add(2)  # tentar marcar a casa (0, 2) como pista
+
+    assert not board.is_given(0, 2)
 
 
 # --- Exibição e serialização --------------------------------------------------

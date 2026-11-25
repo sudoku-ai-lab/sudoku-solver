@@ -6,6 +6,12 @@ from sudoku.board import Board
 from sudoku.csp import BOXES, COLS, PEERS, ROWS, UNITS, SudokuCSP
 
 PUZZLE = "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
+SOLUTION = "534678912672195348198342567859761423426853791713924856961537284287419635345286179"
+
+
+def _violated_units(grid):
+    """Unidades em que algum valor se repete na grade dada (string de 81 dígitos)."""
+    return [unit for unit in UNITS if len({grid[i] for i in unit}) < 9]
 
 # --- Restrições Alldiff (unidades) --------------------------------------------
 
@@ -51,6 +57,37 @@ def test_each_cell_is_in_exactly_three_units():
     assert set(count.values()) == {3}
 
 
+def test_known_solution_satisfies_all_27_constraints():
+    assert _violated_units(SOLUTION) == []
+    for unit in UNITS:
+        assert sorted(SOLUTION[i] for i in unit) == list("123456789")
+
+
+def test_swapping_two_cells_of_a_row_breaks_exactly_their_columns():
+    # Trocar (0, 0) e (0, 1) não muda o conteúdo da linha 0 nem do bloco 0,
+    # mas repete o 3 na coluna 0 e o 5 na coluna 1.
+    broken = SOLUTION[1] + SOLUTION[0] + SOLUTION[2:]
+
+    assert _violated_units(broken) == [COLS[0], COLS[1]]
+
+
+def test_swapping_two_cells_of_a_column_breaks_exactly_their_rows():
+    # Trocar (0, 0) e (1, 0) mantém a coluna 0 e o bloco 0, mas quebra as linhas 0 e 1.
+    cells = list(SOLUTION)
+    cells[0], cells[9] = cells[9], cells[0]
+
+    assert _violated_units("".join(cells)) == [ROWS[0], ROWS[1]]
+
+
+def test_swapping_cells_across_blocks_breaks_the_blocks():
+    # Trocar (0, 0) e (0, 3) mantém a linha 0, mas quebra as colunas 0 e 3
+    # e os blocos 0 e 1.
+    cells = list(SOLUTION)
+    cells[0], cells[3] = cells[3], cells[0]
+
+    assert _violated_units("".join(cells)) == [COLS[0], COLS[3], BOXES[0], BOXES[1]]
+
+
 # --- Vizinhos -----------------------------------------------------------------
 
 
@@ -89,6 +126,12 @@ def test_neighborhood_is_symmetric():
     for cell in range(81):
         for other in PEERS[cell]:
             assert cell in PEERS[other]
+
+
+def test_known_solution_gives_different_values_to_every_pair_of_neighbors():
+    for cell in range(81):
+        for other in PEERS[cell]:
+            assert SOLUTION[cell] != SOLUTION[other]
 
 
 def test_cells_sharing_no_unit_are_not_neighbors():
