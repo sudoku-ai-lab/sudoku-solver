@@ -5,14 +5,16 @@ Ele não resolve o puzzle; isso fica a cargo dos solvers.
 
 Na modelagem como CSP, cada casa é uma variável com domínio {1, ..., 9}, e
 cada linha, coluna e bloco 3x3 é uma restrição Alldiff (todos os valores
-diferentes). Essas 27 restrições aparecem aqui como as "unidades" da grade.
+diferentes). As 27 restrições ficam definidas em csp.py; aqui elas são usadas
+para recusar puzzles com pistas repetidas.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 
-SIZE = 9  # lado da grade
+from sudoku.csp import SIZE, UNITS
+
 CELLS = SIZE * SIZE  # total de casas (81)
 EMPTY = 0  # valor que representa casa vazia
 EMPTY_CHARS = frozenset("0.")  # caracteres aceitos como casa vazia na entrada
@@ -27,28 +29,14 @@ class GivenCellError(ValueError):
     """Erro ao tentar alterar uma pista, isto é, um número que já veio no puzzle."""
 
 
-def _build_units() -> tuple[tuple[str, tuple[int, ...]], ...]:
-    """Monta as 27 unidades do Sudoku: 9 linhas, 9 colunas e 9 blocos.
-
-    Cada unidade guarda os índices (0 a 80) das suas casas e um texto como
-    "na linha 3", usado nas mensagens de erro. Os blocos são numerados de 0
-    a 8, da esquerda para a direita e de cima para baixo.
-    """
-    units = []
-    for r in range(SIZE):
-        units.append((f"na linha {r}", tuple(r * SIZE + c for c in range(SIZE))))
-    for c in range(SIZE):
-        units.append((f"na coluna {c}", tuple(r * SIZE + c for r in range(SIZE))))
-    for b in range(SIZE):
-        # Linha e coluna do canto superior esquerdo do bloco b.
-        top, left = 3 * (b // 3), 3 * (b % 3)
-        cells = tuple((top + dr) * SIZE + left + dc for dr in range(3) for dc in range(3))
-        units.append((f"no bloco {b}", cells))
-    return tuple(units)
-
-
-# As unidades não mudam, então são calculadas uma vez só, ao importar o módulo.
-UNITS = _build_units()
+# Nome de cada unidade, na mesma ordem de csp.UNITS (linhas, colunas e blocos),
+# para as mensagens de erro dizerem onde está o conflito.
+_UNIT_NAMES = (
+    [f"na linha {i}" for i in range(SIZE)]
+    + [f"na coluna {i}" for i in range(SIZE)]
+    + [f"no bloco {i}" for i in range(SIZE)]
+)
+_NAMED_UNITS = tuple(zip(_UNIT_NAMES, UNITS, strict=True))
 
 
 def _coords(index: int) -> tuple[int, int]:
@@ -157,7 +145,7 @@ class Board:
 
     def _check_conflicts(self) -> None:
         """Confere se alguma pista se repete numa mesma linha, coluna ou bloco."""
-        for where, unit in UNITS:
+        for where, unit in _NAMED_UNITS:
             # Para cada valor já visto nesta unidade, a casa onde ele apareceu.
             seen: dict[int, int] = {}
             for i in unit:
