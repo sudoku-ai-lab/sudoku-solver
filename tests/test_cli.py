@@ -1,5 +1,8 @@
 """Testes da execução do solver pelo terminal (tarefa #6)."""
 
+import subprocess
+import sys
+
 import pytest
 
 from sudoku.cli import EXIT_INVALID_INPUT, EXIT_NO_SOLUTION, EXIT_SOLVED, main
@@ -62,6 +65,18 @@ def test_reads_first_non_blank_line_of_file(tmp_path, capsys):
 
     assert code == EXIT_SOLVED
     assert CLASSIC_SOLUTION_ROW0 in capsys.readouterr().out
+
+
+def test_package_runs_as_a_module():
+    process = subprocess.run(
+        [sys.executable, "-X", "utf8", "-m", "sudoku", CLASSIC],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+
+    assert process.returncode == EXIT_SOLVED, process.stderr
+    assert CLASSIC_SOLUTION_ROW0 in process.stdout
 
 
 # --- Sem solução ------------------------------------------------------------------
