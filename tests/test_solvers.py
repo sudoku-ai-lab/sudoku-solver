@@ -3,7 +3,13 @@
 import pytest
 
 from sudoku.board import Board, InvalidBoardError
-from sudoku.solvers import SOLVERS, SolveResult, solve_backtracking, solve_forward_checking
+from sudoku.solvers import (
+    SOLVERS,
+    SolveResult,
+    solve_ac3,
+    solve_backtracking,
+    solve_forward_checking,
+)
 from sudoku.validation import is_valid_solution
 
 PUZZLE = "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
@@ -40,6 +46,10 @@ def test_registered_solvers_return_solve_results():
 
 def test_forward_checking_is_registered():
     assert SOLVERS["forward-checking"] is solve_forward_checking
+
+
+def test_ac3_is_registered():
+    assert SOLVERS["ac3"] is solve_ac3
 
 
 @pytest.mark.parametrize(("puzzle", "expected"), KNOWN)
