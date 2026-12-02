@@ -4,6 +4,7 @@ from time import perf_counter
 
 from sudoku.board import Board
 from sudoku.csp import SudokuCSP
+from sudoku.heuristics import CellSelector, select_first, select_mrv
 from sudoku.inference import (
     Inference,
     Trail,
@@ -17,30 +18,39 @@ from sudoku.solvers.base import SolveResult
 
 class DomainSearch:
     def __init__(
-        self, csp: SudokuCSP, inference: Inference, *, start_from_all_cells: bool = False
+        self,
+        csp: SudokuCSP,
+        inference: Inference,
+        select_cell: CellSelector = select_first,
+        *,
+        start_from_all_cells: bool = False,
     ) -> None:
         self.csp = csp
         self.inference = inference
+        self.select_cell = select_cell
         self.filled = [cell for cell in csp.variables if len(csp.domains[cell]) == 1]
         self.start = csp.variables if start_from_all_cells else self.filled
-        self.empty = [cell for cell in csp.variables if len(csp.domains[cell]) > 1]
+        self.unassigned = [cell for cell in csp.variables if len(csp.domains[cell]) > 1]
         self.nodes = 0
         self.backtracks = 0
 
     def run(self) -> bool:
-        return self.inference(self.csp, self.start, []) and self._search(0)
+        return self.inference(self.csp, self.start, []) and self._search()
 
-    def _search(self, position: int) -> bool:
-        if position == len(self.empty):
+    def _search(self) -> bool:
+        if not self.unassigned:
             return True
-        cell = self.empty[position]
+        cell = self.select_cell(self.csp, self.unassigned)
+        position = self.unassigned.index(cell)
+        del self.unassigned[position]
         for value in sorted(self.csp.domains[cell]):
             trail: Trail = []
             self._assign(cell, value, trail)
-            if self.inference(self.csp, (cell,), trail) and self._search(position + 1):
+            if self.inference(self.csp, (cell,), trail) and self._search():
                 return True
             restore_domains(self.csp, trail)
             self.backtracks += 1
+        self.unassigned.insert(position, cell)
         return False
 
     def _assign(self, cell: int, value: int, trail: Trail) -> None:
@@ -50,13 +60,17 @@ class DomainSearch:
 
 
 def _solve(
-    grid: Board | str, inference: Inference, *, start_from_all_cells: bool = False
+    grid: Board | str,
+    inference: Inference,
+    select_cell: CellSelector = select_first,
+    *,
+    start_from_all_cells: bool = False,
 ) -> SolveResult:
     board = Board.from_string(grid) if isinstance(grid, str) else grid
 
     started = perf_counter()
     csp = SudokuCSP(board)
-    search = DomainSearch(csp, inference, start_from_all_cells=start_from_all_cells)
+    search = DomainSearch(csp, inference, select_cell, start_from_all_cells=start_from_all_cells)
     solved = search.run()
     elapsed = perf_counter() - started
 
@@ -72,3 +86,11 @@ def solve_forward_checking(grid: Board | str) -> SolveResult:
 
 def solve_ac3(grid: Board | str) -> SolveResult:
     return _solve(grid, ac3, start_from_all_cells=True)
+
+
+def solve_forward_checking_mrv(grid: Board | str) -> SolveResult:
+    return _solve(grid, forward_check, select_mrv)
+
+
+def solve_ac3_mrv(grid: Board | str) -> SolveResult:
+    return _solve(grid, ac3, select_mrv, start_from_all_cells=True)

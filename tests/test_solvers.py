@@ -7,8 +7,10 @@ from sudoku.solvers import (
     SOLVERS,
     SolveResult,
     solve_ac3,
+    solve_ac3_mrv,
     solve_backtracking,
     solve_forward_checking,
+    solve_forward_checking_mrv,
 )
 from sudoku.validation import is_valid_solution
 
@@ -50,6 +52,11 @@ def test_forward_checking_is_registered():
 
 def test_ac3_is_registered():
     assert SOLVERS["ac3"] is solve_ac3
+
+
+def test_mrv_combinations_are_registered():
+    assert SOLVERS["forward-checking-mrv"] is solve_forward_checking_mrv
+    assert SOLVERS["ac3-mrv"] is solve_ac3_mrv
 
 
 @pytest.mark.parametrize(("puzzle", "expected"), KNOWN)
