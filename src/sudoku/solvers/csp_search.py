@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+from time import perf_counter
+
+from sudoku.board import Board
+from sudoku.csp import SudokuCSP
+from sudoku.inference import Inference, Trail, forward_check, remove_value, restore_domains
+from sudoku.solvers.base import SolveResult
+
+
+class DomainSearch:
+    def __init__(self, csp: SudokuCSP, inference: Inference) -> None:
+        self.csp = csp
+        self.inference = inference
+        self.filled = [cell for cell in csp.variables if len(csp.domains[cell]) == 1]
+        self.empty = [cell for cell in csp.variables if len(csp.domains[cell]) > 1]
+        self.nodes = 0
+        self.backtracks = 0
+
+    def run(self) -> bool:
+        return self.inference(self.csp, self.filled, []) and self._search(0)
+
+    def _search(self, position: int) -> bool:
+        if position == len(self.empty):
+            return True
+        cell = self.empty[position]
+        for value in sorted(self.csp.domains[cell]):
+            trail: Trail = []
+            self._assign(cell, value, trail)
+            if self.inference(self.csp, (cell,), trail) and self._search(position + 1):
+                return True
+            restore_domains(self.csp, trail)
+            self.backtracks += 1
+        return False
+
+    def _assign(self, cell: int, value: int, trail: Trail) -> None:
+        for other in self.csp.domains[cell] - {value}:
+            remove_value(self.csp, cell, other, trail)
+        self.nodes += 1
+
+
+def _solve(grid: Board | str, inference: Inference) -> SolveResult:
+    board = Board.from_string(grid) if isinstance(grid, str) else grid
+
+    started = perf_counter()
+    csp = SudokuCSP(board)
+    search = DomainSearch(csp, inference)
+    solved = search.run()
+    elapsed = perf_counter() - started
+
+    solution = None
+    if solved:
+        solution = "".join(str(value) for cell in csp.variables for value in csp.domains[cell])
+    return SolveResult(solution, search.nodes, search.backtracks, elapsed)
+
+
+def solve_forward_checking(grid: Board | str) -> SolveResult:
+    return _solve(grid, forward_check)
