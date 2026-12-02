@@ -67,6 +67,15 @@ def test_reads_first_non_blank_line_of_file(tmp_path, capsys):
     assert CLASSIC_SOLUTION_ROW0 in capsys.readouterr().out
 
 
+def test_forward_checking_can_be_chosen(capsys):
+    code = main([CLASSIC, "--algorithm", "forward-checking"])
+
+    out = capsys.readouterr().out
+    assert code == EXIT_SOLVED
+    assert "Algoritmo: forward-checking" in out
+    assert CLASSIC_SOLUTION_ROW0 in out
+
+
 def test_package_runs_as_a_module():
     process = subprocess.run(
         [sys.executable, "-X", "utf8", "-m", "sudoku", CLASSIC],
