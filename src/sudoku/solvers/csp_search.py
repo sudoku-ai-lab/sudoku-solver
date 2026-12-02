@@ -4,21 +4,31 @@ from time import perf_counter
 
 from sudoku.board import Board
 from sudoku.csp import SudokuCSP
-from sudoku.inference import Inference, Trail, forward_check, remove_value, restore_domains
+from sudoku.inference import (
+    Inference,
+    Trail,
+    ac3,
+    forward_check,
+    remove_value,
+    restore_domains,
+)
 from sudoku.solvers.base import SolveResult
 
 
 class DomainSearch:
-    def __init__(self, csp: SudokuCSP, inference: Inference) -> None:
+    def __init__(
+        self, csp: SudokuCSP, inference: Inference, *, start_from_all_cells: bool = False
+    ) -> None:
         self.csp = csp
         self.inference = inference
         self.filled = [cell for cell in csp.variables if len(csp.domains[cell]) == 1]
+        self.start = csp.variables if start_from_all_cells else self.filled
         self.empty = [cell for cell in csp.variables if len(csp.domains[cell]) > 1]
         self.nodes = 0
         self.backtracks = 0
 
     def run(self) -> bool:
-        return self.inference(self.csp, self.filled, []) and self._search(0)
+        return self.inference(self.csp, self.start, []) and self._search(0)
 
     def _search(self, position: int) -> bool:
         if position == len(self.empty):
@@ -39,12 +49,14 @@ class DomainSearch:
         self.nodes += 1
 
 
-def _solve(grid: Board | str, inference: Inference) -> SolveResult:
+def _solve(
+    grid: Board | str, inference: Inference, *, start_from_all_cells: bool = False
+) -> SolveResult:
     board = Board.from_string(grid) if isinstance(grid, str) else grid
 
     started = perf_counter()
     csp = SudokuCSP(board)
-    search = DomainSearch(csp, inference)
+    search = DomainSearch(csp, inference, start_from_all_cells=start_from_all_cells)
     solved = search.run()
     elapsed = perf_counter() - started
 
@@ -56,3 +68,7 @@ def _solve(grid: Board | str, inference: Inference) -> SolveResult:
 
 def solve_forward_checking(grid: Board | str) -> SolveResult:
     return _solve(grid, forward_check)
+
+
+def solve_ac3(grid: Board | str) -> SolveResult:
+    return _solve(grid, ac3, start_from_all_cells=True)
