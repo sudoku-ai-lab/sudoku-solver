@@ -48,6 +48,25 @@ pip install -e ".[dev,experiments]"  # + matplotlib e OR-Tools
 python -m pytest                 # roda os testes
 ```
 
+## ⚙️ Configurações dos solvers
+
+Cada solver é uma combinação de inferência (nenhuma, forward checking ou AC-3)
+com as heurísticas MRV e LCV, descrita por `SolverConfig`. São 9 configurações:
+`backtracking` (puro, sem heurísticas) e `forward-checking` / `ac3`, cada uma com
+ou sem `-mrv` e `-lcv`. MRV e LCV exigem inferência.
+
+```bash
+python -m sudoku <81 caracteres> --algorithm ac3-mrv-lcv
+python -m sudoku <81 caracteres> --inference forward-checking --mrv --lcv
+```
+
+```python
+from sudoku.solvers import CONFIGS, SolverConfig, solve
+
+result = solve(puzzle, SolverConfig("ac3", mrv=True, lcv=True))  # ou solve(puzzle, "ac3-mrv-lcv")
+result.metrics()  # {"success": ..., "nodes": ..., "backtracks": ..., "elapsed": ...}
+```
+
 ## 📁 Estrutura
 
 ```

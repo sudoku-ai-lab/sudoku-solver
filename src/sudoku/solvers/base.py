@@ -36,6 +36,19 @@ class SolveResult:
         """True se o solver encontrou uma solução."""
         return self.solution is not None
 
+    def metrics(self) -> dict[str, float | int | bool]:
+        """Métricas da execução num dicionário, no mesmo formato para todo solver.
+
+        Chaves: success, nodes, backtracks e elapsed (segundos). Pensado para
+        os experimentos gravarem uma linha por execução (CSV, DataFrame etc.).
+        """
+        return {
+            "success": self.success,
+            "nodes": self.nodes,
+            "backtracks": self.backtracks,
+            "elapsed": self.elapsed,
+        }
+
 
 # Assinatura que todo solver segue.
 Solver = Callable[[Board | str], SolveResult]
