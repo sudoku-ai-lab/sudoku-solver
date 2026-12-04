@@ -4,7 +4,14 @@ from time import perf_counter
 
 from sudoku.board import Board
 from sudoku.csp import SudokuCSP
-from sudoku.heuristics import CellSelector, select_first, select_mrv
+from sudoku.heuristics import (
+    CellSelector,
+    ValueOrderer,
+    order_ascending,
+    order_lcv,
+    select_first,
+    select_mrv,
+)
 from sudoku.inference import (
     Inference,
     Trail,
@@ -22,12 +29,14 @@ class DomainSearch:
         csp: SudokuCSP,
         inference: Inference,
         select_cell: CellSelector = select_first,
+        order_values: ValueOrderer = order_ascending,
         *,
         start_from_all_cells: bool = False,
     ) -> None:
         self.csp = csp
         self.inference = inference
         self.select_cell = select_cell
+        self.order_values = order_values
         self.filled = [cell for cell in csp.variables if len(csp.domains[cell]) == 1]
         self.start = csp.variables if start_from_all_cells else self.filled
         self.unassigned = [cell for cell in csp.variables if len(csp.domains[cell]) > 1]
@@ -43,7 +52,7 @@ class DomainSearch:
         cell = self.select_cell(self.csp, self.unassigned)
         position = self.unassigned.index(cell)
         del self.unassigned[position]
-        for value in sorted(self.csp.domains[cell]):
+        for value in self.order_values(self.csp, cell):
             trail: Trail = []
             self._assign(cell, value, trail)
             if self.inference(self.csp, (cell,), trail) and self._search():
@@ -63,6 +72,7 @@ def _solve(
     grid: Board | str,
     inference: Inference,
     select_cell: CellSelector = select_first,
+    order_values: ValueOrderer = order_ascending,
     *,
     start_from_all_cells: bool = False,
 ) -> SolveResult:
@@ -70,7 +80,9 @@ def _solve(
 
     started = perf_counter()
     csp = SudokuCSP(board)
-    search = DomainSearch(csp, inference, select_cell, start_from_all_cells=start_from_all_cells)
+    search = DomainSearch(
+        csp, inference, select_cell, order_values, start_from_all_cells=start_from_all_cells
+    )
     solved = search.run()
     elapsed = perf_counter() - started
 
@@ -94,3 +106,11 @@ def solve_forward_checking_mrv(grid: Board | str) -> SolveResult:
 
 def solve_ac3_mrv(grid: Board | str) -> SolveResult:
     return _solve(grid, ac3, select_mrv, start_from_all_cells=True)
+
+
+def solve_forward_checking_mrv_lcv(grid: Board | str) -> SolveResult:
+    return _solve(grid, forward_check, select_mrv, order_lcv)
+
+
+def solve_ac3_mrv_lcv(grid: Board | str) -> SolveResult:
+    return _solve(grid, ac3, select_mrv, order_lcv, start_from_all_cells=True)
