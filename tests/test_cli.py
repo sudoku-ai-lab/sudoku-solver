@@ -156,3 +156,44 @@ def test_unknown_algorithm_is_rejected_by_argparse(capsys):
 
     assert info.value.code == 2
     assert "invalid choice" in capsys.readouterr().err
+
+
+# --- Seleção das configurações CSP (tarefa #12) ----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("argv", "name"),
+    [
+        ([], "backtracking"),
+        (["--inference", "none"], "backtracking"),
+        (["--inference", "forward-checking"], "forward-checking"),
+        (["-i", "ac3", "--mrv"], "ac3-mrv"),
+        (["-i", "forward-checking", "--lcv"], "forward-checking-lcv"),
+        (["-i", "ac3", "--mrv", "--lcv"], "ac3-mrv-lcv"),
+        (["--algorithm", "ac3-lcv"], "ac3-lcv"),
+    ],
+)
+def test_configuration_can_be_built_from_options(argv, name, capsys):
+    code = main([CLASSIC, *argv])
+
+    out = capsys.readouterr().out
+    assert code == EXIT_SOLVED
+    assert f"Algoritmo: {name}\n" in out
+    assert CLASSIC_SOLUTION_ROW0 in out
+
+
+@pytest.mark.parametrize("flag", ["--mrv", "--lcv"])
+def test_heuristics_without_inference_are_rejected(flag, capsys):
+    with pytest.raises(SystemExit) as info:
+        main([CLASSIC, flag])
+
+    assert info.value.code == EXIT_INVALID_INPUT
+    assert "precisam de inferência" in capsys.readouterr().err
+
+
+def test_algorithm_and_techniques_together_are_rejected(capsys):
+    with pytest.raises(SystemExit) as info:
+        main([CLASSIC, "--algorithm", "ac3", "--mrv"])
+
+    assert info.value.code == EXIT_INVALID_INPUT
+    assert "não os dois" in capsys.readouterr().err

@@ -4,6 +4,7 @@ Exemplos:
 
     python -m sudoku <81 caracteres>
     python -m sudoku --file datasets/easy50.txt --algorithm backtracking
+    python -m sudoku <81 caracteres> --inference ac3 --mrv --lcv
 
 Códigos de saída: 0 quando o puzzle foi resolvido, 1 quando não tem solução e
 2 quando a entrada é inválida.
@@ -18,7 +19,8 @@ from pathlib import Path
 
 from sudoku import __version__
 from sudoku.board import Board
-from sudoku.solvers import SOLVERS, SolveResult
+from sudoku.solvers import SOLVERS, SolverConfig, SolveResult
+from sudoku.solvers.config import BACKTRACKING, INFERENCES
 
 EXIT_SOLVED = 0
 EXIT_NO_SOLUTION = 1
@@ -46,11 +48,34 @@ def build_parser() -> argparse.ArgumentParser:
         "-a",
         "--algorithm",
         choices=sorted(SOLVERS),
-        default="backtracking",
-        help="algoritmo de resolução (padrão: %(default)s)",
+        help=f"configuração pelo nome (padrão: {BACKTRACKING}); não combine com as opções abaixo",
     )
+    techniques = parser.add_argument_group(
+        "técnicas", "monta a configuração peça por peça, como alternativa a --algorithm"
+    )
+    techniques.add_argument(
+        "-i",
+        "--inference",
+        choices=INFERENCES,
+        help="inferência usada durante a busca (padrão: none)",
+    )
+    techniques.add_argument("--mrv", action="store_true", help="ativa a heurística MRV")
+    techniques.add_argument("--lcv", action="store_true", help="ativa a heurística LCV")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser
+
+
+def _selected_config(parser: argparse.ArgumentParser, args: argparse.Namespace) -> SolverConfig:
+    """Converte as opções de algoritmo em SolverConfig (erro de uso se não fizer sentido)."""
+    by_parts = args.inference is not None or args.mrv or args.lcv
+    if args.algorithm is not None and by_parts:
+        parser.error("use --algorithm ou --inference/--mrv/--lcv, não os dois.")
+    if args.algorithm is not None:
+        return SolverConfig.from_name(args.algorithm)
+    try:
+        return SolverConfig(args.inference or "none", args.mrv, args.lcv)
+    except ValueError as error:
+        parser.error(str(error))
 
 
 def _read_puzzle_text(puzzle: str | None, file: Path | None) -> str:
@@ -103,7 +128,9 @@ def format_report(algorithm: str, puzzle: Board, result: SolveResult) -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Ponto de entrada. Devolve o código de saída do programa."""
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    config = _selected_config(parser, args)
     try:
         text = _read_puzzle_text(args.puzzle, args.file)
         board = Board.from_string(text)
@@ -111,6 +138,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"erro: {error}", file=sys.stderr)
         return EXIT_INVALID_INPUT
 
-    result = SOLVERS[args.algorithm](board)
-    print(format_report(args.algorithm, board, result))
+    result = SOLVERS[config.name](board)
+    print(format_report(config.name, board, result))
     return EXIT_SOLVED if result.success else EXIT_NO_SOLUTION

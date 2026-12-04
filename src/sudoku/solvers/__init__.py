@@ -1,35 +1,34 @@
 """Solvers de Sudoku.
 
-SOLVERS mapeia o nome de cada algoritmo disponível à sua função. A linha de
-comando e os experimentos usam esse dicionário, então um solver novo só precisa
-ser registrado aqui.
+Cada configuração CSP (backtracking puro, forward checking ou AC-3, com MRV e
+LCV opcionais) é descrita por um SolverConfig e montada por build_solver; ver
+config.py. SOLVERS mapeia o nome de cada configuração ao seu solver. A linha de
+comando e os experimentos usam esse dicionário, então uma configuração nova
+só precisa entrar em CONFIGS.
 """
 
 from sudoku.solvers.backtracking import solve_backtracking
 from sudoku.solvers.base import Solver, SolveResult
-from sudoku.solvers.csp_search import (
-    solve_ac3,
-    solve_ac3_mrv,
-    solve_ac3_mrv_lcv,
-    solve_forward_checking,
-    solve_forward_checking_mrv,
-    solve_forward_checking_mrv_lcv,
-)
+from sudoku.solvers.config import CONFIGS, SolverConfig, build_solver, solve
 
-SOLVERS: dict[str, Solver] = {
-    "backtracking": solve_backtracking,
-    "forward-checking": solve_forward_checking,
-    "ac3": solve_ac3,
-    "forward-checking-mrv": solve_forward_checking_mrv,
-    "ac3-mrv": solve_ac3_mrv,
-    "forward-checking-mrv-lcv": solve_forward_checking_mrv_lcv,
-    "ac3-mrv-lcv": solve_ac3_mrv_lcv,
-}
+SOLVERS: dict[str, Solver] = {config.name: build_solver(config) for config in CONFIGS}
+
+# Atalhos com nome para as configurações mais usadas.
+solve_forward_checking = SOLVERS["forward-checking"]
+solve_ac3 = SOLVERS["ac3"]
+solve_forward_checking_mrv = SOLVERS["forward-checking-mrv"]
+solve_ac3_mrv = SOLVERS["ac3-mrv"]
+solve_forward_checking_mrv_lcv = SOLVERS["forward-checking-mrv-lcv"]
+solve_ac3_mrv_lcv = SOLVERS["ac3-mrv-lcv"]
 
 __all__ = [
+    "CONFIGS",
     "SOLVERS",
     "SolveResult",
     "Solver",
+    "SolverConfig",
+    "build_solver",
+    "solve",
     "solve_ac3",
     "solve_ac3_mrv",
     "solve_ac3_mrv_lcv",

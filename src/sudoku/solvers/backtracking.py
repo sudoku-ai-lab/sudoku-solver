@@ -68,10 +68,9 @@ def solve_backtracking(grid: Board | str) -> SolveResult:
     preenche casas vazias, então as pistas originais nunca mudam.
     """
     board = Board.from_string(grid) if isinstance(grid, str) else grid
+    started = perf_counter()  # como nos outros solvers, inclui a montagem da grade
     cells = [int(ch) for ch in board.to_string()]
     stats = _Stats()
-
-    started = perf_counter()
     solved = _search(cells, 0, stats)
     elapsed = perf_counter() - started
 
