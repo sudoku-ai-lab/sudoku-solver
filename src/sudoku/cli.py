@@ -19,7 +19,12 @@ from pathlib import Path
 
 from sudoku import __version__
 from sudoku.board import Board
-from sudoku.solvers import SOLVERS, SolverConfig, SolveResult
+from sudoku.solvers import (
+    SOLVERS,
+    SolverConfig,
+    SolveResult,
+    solve_min_conflicts,
+)
 from sudoku.solvers.config import BACKTRACKING, INFERENCES
 
 EXIT_SOLVED = 0
@@ -47,7 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-a",
         "--algorithm",
-        choices=sorted(SOLVERS),
+        choices=sorted([*SOLVERS, "min-conflicts"]),
         help=f"configuração pelo nome (padrão: {BACKTRACKING}); não combine com as opções abaixo",
     )
     techniques = parser.add_argument_group(
@@ -130,7 +135,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Ponto de entrada. Devolve o código de saída do programa."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    config = _selected_config(parser, args)
+    if args.algorithm == "min-conflicts":
+        config = None
+    else:
+        config = _selected_config(parser, args)
     try:
         text = _read_puzzle_text(args.puzzle, args.file)
         board = Board.from_string(text)
@@ -138,6 +146,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"erro: {error}", file=sys.stderr)
         return EXIT_INVALID_INPUT
 
-    result = SOLVERS[config.name](board)
-    print(format_report(config.name, board, result))
+    algorithm = "min-conflicts" if config is None else config.name
+
+    if algorithm == "min-conflicts":
+        result = solve_min_conflicts(board)
+    else:
+        result = SOLVERS[algorithm](board)
+
+    print(format_report(algorithm, board, result))
     return EXIT_SOLVED if result.success else EXIT_NO_SOLUTION

@@ -1,15 +1,15 @@
+
 """Solvers de Sudoku.
 
 Cada configuração CSP (backtracking puro, forward checking ou AC-3, com MRV e
 LCV opcionais) é descrita por um SolverConfig e montada por build_solver; ver
-config.py. SOLVERS mapeia o nome de cada configuração ao seu solver. A linha de
-comando e os experimentos usam esse dicionário, então uma configuração nova
-só precisa entrar em CONFIGS.
+config.py. SOLVERS mapeia o nome de cada configuração ao seu solver.
 """
 
 from sudoku.solvers.backtracking import solve_backtracking
 from sudoku.solvers.base import Solver, SolveResult
 from sudoku.solvers.config import CONFIGS, SolverConfig, build_solver, solve
+from sudoku.solvers.min_conflicts import solve_min_conflicts
 
 SOLVERS: dict[str, Solver] = {config.name: build_solver(config) for config in CONFIGS}
 
@@ -36,4 +36,5 @@ __all__ = [
     "solve_forward_checking",
     "solve_forward_checking_mrv",
     "solve_forward_checking_mrv_lcv",
+    "solve_min_conflicts",
 ]

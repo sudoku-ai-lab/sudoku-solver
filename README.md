@@ -15,7 +15,7 @@ O projeto prevê a implementação e comparação das seguintes abordagens:
 - **AC-3:** algoritmo de consistência de arcos.
 - **MRV (Minimum Remaining Values):** heurística para escolha da próxima variável.
 - **LCV (Least Constraining Value):** heurística para ordenação dos valores.
-- **Min-Conflicts:** abordagem de busca local para resolução de CSPs.
+- **Min-Conflicts:** busca local que mantém os blocos 3x3 válidos e reduz conflitos em linhas e colunas com limite de iterações e reinícios.
 
 ## 🛠️ Tecnologias
 
@@ -58,6 +58,7 @@ ou sem `-mrv` e `-lcv`. MRV e LCV exigem inferência.
 ```bash
 python -m sudoku <81 caracteres> --algorithm ac3-mrv-lcv
 python -m sudoku <81 caracteres> --inference forward-checking --mrv --lcv
+python -m sudoku <81 caracteres> --algorithm min-conflicts
 ```
 
 ```python
@@ -65,6 +66,11 @@ from sudoku.solvers import CONFIGS, SolverConfig, solve
 
 result = solve(puzzle, SolverConfig("ac3", mrv=True, lcv=True))  # ou solve(puzzle, "ac3-mrv-lcv")
 result.metrics()  # {"success": ..., "nodes": ..., "backtracks": ..., "elapsed": ...}
+
+O Min-Conflicts usa por padrão até 50.000 iterações por reinício e 10 reinícios.
+Como é uma busca local limitada, `Status: sem solução` significa que não foi
+encontrada uma solução dentro desses limites (não é uma prova de insolubilidade).
+A solução só é reportada após validação independente de todas as regras do Sudoku.
 ```
 
 ## 📁 Estrutura
