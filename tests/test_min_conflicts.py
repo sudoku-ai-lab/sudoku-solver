@@ -66,3 +66,65 @@ def test_conflict_counter_counts_duplicate_pairs():
 def test_rejects_invalid_limits(kwargs):
     with pytest.raises(ValueError):
         solve_min_conflicts(CLASSIC, **kwargs)
+
+
+def test_same_seed_produces_reproducible_results():
+    first = solve_min_conflicts(
+        CLASSIC,
+        max_iterations=20_000,
+        max_restarts=10,
+        seed=42,
+    )
+
+    second = solve_min_conflicts(
+        CLASSIC,
+        max_iterations=20_000,
+        max_restarts=10,
+        seed=42,
+    )
+
+    assert first.solution == second.solution
+    assert first.nodes == second.nodes
+    assert first.backtracks == second.backtracks
+    assert first.iterations == second.iterations
+    assert first.initial_conflicts == second.initial_conflicts
+    assert first.final_conflicts == second.final_conflicts
+
+
+def test_reports_search_metrics_on_success():
+    result = solve_min_conflicts(
+        CLASSIC,
+        max_iterations=20_000,
+        max_restarts=10,
+        seed=7,
+    )
+
+    assert result.success
+    assert result.iterations is not None
+    assert result.initial_conflicts is not None
+    assert result.final_conflicts == 0
+
+    assert result.iterations >= 0
+    assert result.initial_conflicts >= 0
+    assert result.final_conflicts <= result.initial_conflicts
+
+    metrics = result.metrics()
+
+    assert metrics["iterations"] == result.iterations
+    assert metrics["initial_conflicts"] == result.initial_conflicts
+    assert metrics["final_conflicts"] == 0
+
+
+def test_reports_conflict_metrics_when_search_fails():
+    result = solve_min_conflicts(
+        CLASSIC,
+        max_iterations=0,
+        max_restarts=1,
+        seed=1,
+    )
+
+    assert not result.success
+    assert result.iterations == 0
+    assert result.initial_conflicts is not None
+    assert result.final_conflicts == result.initial_conflicts
+    assert result.final_conflicts > 0

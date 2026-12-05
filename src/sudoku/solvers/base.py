@@ -1,9 +1,5 @@
-"""Interface comum dos solvers.
 
-Todo solver recebe a grade (um Board ou uma string de 81 caracteres) e devolve
-um SolveResult com a solução (ou None) e as métricas da execução. Assim os
-experimentos podem tratar todos os algoritmos da mesma forma.
-"""
+"""Interface comum dos solvers."""
 
 from __future__ import annotations
 
@@ -15,21 +11,17 @@ from sudoku.board import Board
 
 @dataclass(frozen=True)
 class SolveResult:
-    """Resultado de uma execução de solver.
-
-    Atributos:
-        solution: a grade resolvida como string de 81 dígitos (mesmo formato de
-            Board.to_string), ou None se o puzzle não tem solução.
-        nodes: nós expandidos, isto é, quantas atribuições de valor a uma casa
-            a busca fez ao todo, contando as que depois foram desfeitas.
-        backtracks: quantas dessas atribuições foram desfeitas (retrocessos).
-        elapsed: tempo de execução, em segundos.
-    """
+    """Resultado de uma execução de solver."""
 
     solution: str | None
     nodes: int
     backtracks: int
     elapsed: float
+
+    # Métricas adicionais utilizadas pelo Min-Conflicts.
+    iterations: int | None = None
+    initial_conflicts: int | None = None
+    final_conflicts: int | None = None
 
     @property
     def success(self) -> bool:
@@ -37,18 +29,24 @@ class SolveResult:
         return self.solution is not None
 
     def metrics(self) -> dict[str, float | int | bool]:
-        """Métricas da execução num dicionário, no mesmo formato para todo solver.
-
-        Chaves: success, nodes, backtracks e elapsed (segundos). Pensado para
-        os experimentos gravarem uma linha por execução (CSV, DataFrame etc.).
-        """
-        return {
+        """Retorna as métricas da execução."""
+        result: dict[str, float | int | bool] = {
             "success": self.success,
             "nodes": self.nodes,
             "backtracks": self.backtracks,
             "elapsed": self.elapsed,
         }
 
+        if self.iterations is not None:
+            result["iterations"] = self.iterations
 
-# Assinatura que todo solver segue.
+        if self.initial_conflicts is not None:
+            result["initial_conflicts"] = self.initial_conflicts
+
+        if self.final_conflicts is not None:
+            result["final_conflicts"] = self.final_conflicts
+
+        return result
+
+
 Solver = Callable[[Board | str], SolveResult]

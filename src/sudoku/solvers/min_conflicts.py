@@ -1,11 +1,11 @@
 
 """Busca local Min-Conflicts para Sudoku.
 
-A representação mantém cada bloco 3x3 como uma permutação de 1 a 9. As pistas
-são fixas e as casas restantes recebem os dígitos ausentes do bloco. Os vizinhos
-são gerados por trocas entre casas livres do mesmo bloco, preservando essa
-restrição durante toda a busca. A função objetivo conta pares repetidos em
-linhas e colunas.
+A representação mantém cada bloco 3x3 como uma permutação de 1 a 9.
+As pistas são fixas e as casas restantes recebem os dígitos ausentes.
+Os vizinhos são gerados por trocas entre casas livres do mesmo bloco.
+
+A função objetivo conta pares repetidos em linhas e colunas.
 """
 
 from __future__ import annotations
@@ -62,9 +62,7 @@ def _initialize(board: Board, rng: random.Random) -> list[int]:
 
     for box in BOXES:
         fixed = {cells[index] for index in box if cells[index] != 0}
-        missing = [
-            digit for digit in range(1, 10) if digit not in fixed
-        ]
+        missing = [digit for digit in range(1, 10) if digit not in fixed]
         rng.shuffle(missing)
 
         empty_cells = [
@@ -78,6 +76,7 @@ def _initialize(board: Board, rng: random.Random) -> list[int]:
 
 
 def _conflict_score(cells: list[int]) -> int:
+    """Calcula os conflitos da grade completa."""
     score = 0
 
     for unit in ROWS + COLS:
@@ -110,8 +109,25 @@ def solve_min_conflicts(
     if "0" not in original:
         elapsed = perf_counter() - started
         if is_valid_solution(original, original):
-            return SolveResult(original, 0, 0, elapsed)
-        return SolveResult(None, 0, 0, elapsed)
+            return SolveResult(
+                original,
+                0,
+                0,
+                elapsed,
+                iterations=0,
+                initial_conflicts=0,
+                final_conflicts=0,
+            )
+
+        return SolveResult(
+            None,
+            0,
+            0,
+            elapsed,
+            iterations=0,
+            initial_conflicts=0,
+            final_conflicts=0,
+        )
 
     rng = random.Random(seed)
 
@@ -121,13 +137,21 @@ def solve_min_conflicts(
     ]
 
     nodes = 0
+    iterations = 0
+    initial_conflicts: int | None = None
+    best_conflicts: int | None = None
 
     for restart in range(max_restarts):
         cells = _initialize(board, rng)
+        score = _conflict_score(cells)
+
+        if initial_conflicts is None:
+            initial_conflicts = score
+
+        if best_conflicts is None or score < best_conflicts:
+            best_conflicts = score
 
         for _ in range(max_iterations + 1):
-            score = _conflict_score(cells)
-
             if score == 0:
                 candidate = "".join(map(str, cells))
 
@@ -137,8 +161,15 @@ def solve_min_conflicts(
                         nodes,
                         restart,
                         perf_counter() - started,
+                        iterations=iterations,
+                        initial_conflicts=initial_conflicts,
+                        final_conflicts=0,
                     )
 
+                break
+
+            # O limite considera movimentos efetivamente realizados.
+            if iterations >= max_iterations * max_restarts:
                 break
 
             conflicted = [
@@ -187,11 +218,20 @@ def solve_min_conflicts(
             chosen = rng.choice(best_moves)
             cells[cell], cells[chosen] = cells[chosen], cells[cell]
 
+            iterations += 1
+            score = _conflict_score(cells)
+
+            if best_conflicts is None or score < best_conflicts:
+                best_conflicts = score
+
     return SolveResult(
         None,
         nodes,
         max_restarts,
         perf_counter() - started,
+        iterations=iterations,
+        initial_conflicts=initial_conflicts or 0,
+        final_conflicts=best_conflicts or 0,
     )
 
 
