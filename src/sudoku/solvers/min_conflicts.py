@@ -13,7 +13,7 @@ from __future__ import annotations
 import random
 from time import perf_counter
 
-from sudoku.board import Board, CELLS, DIGIT_CHARS, EMPTY_CHARS, InvalidBoardError
+from sudoku.board import CELLS, DIGIT_CHARS, EMPTY_CHARS, Board, InvalidBoardError
 from sudoku.csp import BOXES, COLS, ROWS
 from sudoku.solvers.base import SolveResult
 from sudoku.validation import is_valid_solution
