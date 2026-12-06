@@ -50,6 +50,7 @@ desktop.ini
 datasets/raw/
 datasets/**/*.zip
 datasets/**/*.csv
+!datasets/samples/*.csv
 
 # Saídas geradas pelos experimentos
 experiments/results/

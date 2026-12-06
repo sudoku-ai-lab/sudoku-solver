@@ -1,0 +1,23 @@
+{
+  "source": "sudoku.csv",
+  "source_bytes": 1476000016,
+  "source_rows": 9000000,
+  "seed": 0,
+  "per_level": 300,
+  "levels": {
+    "easy": "36 pistas ou mais",
+    "medium": "de 30 a 35 pistas",
+    "hard": "29 pistas ou menos"
+  },
+  "available_per_level": {
+    "easy": 6103704,
+    "medium": 2691372,
+    "hard": 204924
+  },
+  "sampled_per_level": {
+    "easy": 300,
+    "medium": 300,
+    "hard": 300
+  },
+  "invalid": []
+}
