@@ -1,0 +1,87 @@
+{
+  "started_at": "2026-12-06T09:25:44",
+  "finished_at": "2026-12-06T09:35:41",
+  "rows": 1991,
+  "sudoku_version": "0.1.0",
+  "git": {
+    "commit": "b65303d6f3e67c3aab18ecb97c798b04ecd17913",
+    "dirty": true
+  },
+  "python": "3.14.3 (tags/v3.14.3:323c59a, Feb  3 2026, 16:04:56) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+  "parameters": {
+    "timeout": 2.0,
+    "repeat": 1,
+    "seed": 0
+  },
+  "algorithms": {
+    "backtracking": {
+      "type": "CspRunner",
+      "name": "backtracking"
+    },
+    "forward-checking": {
+      "type": "CspRunner",
+      "name": "forward-checking"
+    },
+    "forward-checking-lcv": {
+      "type": "CspRunner",
+      "name": "forward-checking-lcv"
+    },
+    "forward-checking-mrv": {
+      "type": "CspRunner",
+      "name": "forward-checking-mrv"
+    },
+    "forward-checking-mrv-lcv": {
+      "type": "CspRunner",
+      "name": "forward-checking-mrv-lcv"
+    },
+    "ac3": {
+      "type": "CspRunner",
+      "name": "ac3"
+    },
+    "ac3-lcv": {
+      "type": "CspRunner",
+      "name": "ac3-lcv"
+    },
+    "ac3-mrv": {
+      "type": "CspRunner",
+      "name": "ac3-mrv"
+    },
+    "ac3-mrv-lcv": {
+      "type": "CspRunner",
+      "name": "ac3-mrv-lcv"
+    },
+    "min-conflicts": {
+      "type": "MinConflictsRunner",
+      "max_iterations": 50000,
+      "max_restarts": 10
+    },
+    "ortools": {
+      "type": "OrToolsRunner",
+      "num_workers": 1
+    }
+  },
+  "datasets": [
+    {
+      "name": "easy50",
+      "puzzles": 50,
+      "invalid": 0
+    },
+    {
+      "name": "kaggle-sample",
+      "puzzles": 90,
+      "invalid": 0
+    },
+    {
+      "name": "top95",
+      "puzzles": 30,
+      "invalid": 0
+    },
+    {
+      "name": "hardest",
+      "puzzles": 11,
+      "invalid": 0
+    }
+  ]
+}
