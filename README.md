@@ -27,6 +27,7 @@ em [docs/metodologia.md](docs/metodologia.md).
 - NumPy
 - Matplotlib (gráficos)
 - Google OR-Tools (CP-SAT, referência)
+- FastAPI e Uvicorn (interface de demonstração local)
 - pytest e Ruff (testes e lint)
 
 ## 🚀 Instalação
@@ -41,7 +42,7 @@ python -m venv .venv
 .venv\Scripts\activate             # Windows (PowerShell ou cmd)
 source .venv/bin/activate          # Linux/macOS
 
-pip install -e ".[dev,experiments]"
+pip install -e ".[dev,experiments,web]"
 ```
 
 O pacote usa *src layout*, então a instalação com `pip install -e` é
@@ -52,6 +53,7 @@ obrigatória: sem ela, `import sudoku` falha. Os extras são opcionais:
 | `pip install -e .` | o pacote e NumPy | resolver puzzles |
 | `pip install -e ".[dev]"` | + pytest e Ruff | rodar testes e lint |
 | `pip install -e ".[experiments]"` | + Matplotlib e OR-Tools | gráficos e o solver de referência |
+| `pip install -e ".[web]"` | + FastAPI e Uvicorn | a interface de demonstração |
 
 No PowerShell, se a ativação do ambiente for bloqueada, rode antes
 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
@@ -98,7 +100,7 @@ python -m ruff check .             # lint
 ```
 
 Os testes do OR-Tools e dos gráficos são pulados quando o extra `experiments`
-não está instalado.
+não está instalado, e os da interface, quando falta o extra `web`.
 
 ## 📊 Benchmark
 
@@ -120,6 +122,38 @@ limite (`--timeout`), o processo é encerrado e reiniciado, e a linha fica com
 `status` são `solved`, `unsolved` (sem solução, ou o Min-Conflicts desistiu) e
 `error` (exceção ou solução que não passou no validador). O `ortools` só
 aparece quando o extra `experiments` está instalado.
+
+## 🖥️ Interface de demonstração
+
+Uma página local mostra o projeto sem o terminal: resolve um puzzle, mostra a
+busca passo a passo, compara os algoritmos no mesmo puzzle e roda ou consulta
+benchmarks.
+
+```bash
+pip install -e ".[web,experiments]"
+python -m sudoku.web                 # abre http://127.0.0.1:8000 no navegador
+python -m sudoku.web --port 8080 --no-browser
+```
+
+| Aba | O que faz |
+|---|---|
+| Resolver | Cola ou carrega uma grade, monta a configuração (família, inferência, MRV, LCV) e executa com timeout. Mostra tempo, nós, retrocessos e a validação. |
+| Passo a passo | Replay da busca CSP: candidatos de cada casa, cortes da inferência, falhas e retrocessos, com a explicação de cada passo. |
+| Comparar | Roda o mesmo puzzle em todos os algoritmos escolhidos, com o mesmo timeout. |
+| Benchmark | Roda uma rodada (mesmo CSV e JSON de `python -m sudoku.benchmark`) e mostra os resultados salvos, inclusive a rodada oficial de `docs/resultados/`. |
+
+Alguns cuidados que a interface segue:
+
+- Toda execução roda no processo de trabalho do benchmark, com timeout. A
+  página nunca trava esperando um algoritmo lento.
+- O replay usa uma cópia da busca que grava os eventos. Os solvers medidos não
+  mudam. A gravação para no limite de passos (500 por padrão), mas a execução
+  segue até o fim, e os nós e retrocessos batem com os da execução medida.
+- Só uma medição roda por vez: enquanto um benchmark ou uma comparação roda, as
+  outras execuções ficam bloqueadas, para não distorcer os tempos.
+- A API só atende a própria máquina (`127.0.0.1`).
+- As fontes do visual (Space Grotesk, Inter e JetBrains Mono) são usadas se
+  estiverem instaladas; senão, a página usa as fontes do sistema.
 
 ## 🔁 Reproduzir os experimentos
 
@@ -169,7 +203,7 @@ apresentação está em [docs/apresentacao.md](docs/apresentacao.md).
 ## 📁 Estrutura
 
 ```
-src/sudoku/     Código do pacote (modelagem, solvers, datasets, benchmark)
+src/sudoku/     Código do pacote (modelagem, solvers, datasets, benchmark, interface web)
 tests/          Testes (pytest)
 experiments/    Scripts da suíte de experimentos e dos gráficos
 datasets/       Puzzles (ver datasets/README.md)
