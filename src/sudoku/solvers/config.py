@@ -24,7 +24,14 @@ from functools import cache
 from itertools import product
 
 from sudoku.board import Board
-from sudoku.heuristics import order_ascending, order_lcv, select_first, select_mrv
+from sudoku.heuristics import (
+    CellSelector,
+    ValueOrderer,
+    order_ascending,
+    order_lcv,
+    select_first,
+    select_mrv,
+)
 from sudoku.inference import Inference, ac3, forward_check
 from sudoku.solvers.backtracking import solve_backtracking
 from sudoku.solvers.base import Solver, SolveResult
@@ -113,6 +120,26 @@ def _all_configs() -> tuple[SolverConfig, ...]:
 CONFIGS = _all_configs()
 
 
+@dataclass(frozen=True)
+class SearchParts:
+    inference: Inference
+    start_from_all_cells: bool
+    select_cell: CellSelector
+    order_values: ValueOrderer
+
+
+def search_parts(config: SolverConfig) -> SearchParts:
+    if config.inference == NO_INFERENCE:
+        raise ValueError("o backtracking puro não usa a busca com domínios.")
+    inference, start_from_all_cells = _INFERENCES[config.inference]
+    return SearchParts(
+        inference,
+        start_from_all_cells,
+        select_mrv if config.mrv else select_first,
+        order_lcv if config.lcv else order_ascending,
+    )
+
+
 @cache
 def build_solver(config: SolverConfig) -> Solver:
     """Devolve o solver da configuração, com a interface comum dos solvers.
@@ -123,9 +150,9 @@ def build_solver(config: SolverConfig) -> Solver:
     if config.inference == NO_INFERENCE:
         return solve_backtracking
 
-    inference, start_from_all_cells = _INFERENCES[config.inference]
-    select_cell = select_mrv if config.mrv else select_first
-    order_values = order_lcv if config.lcv else order_ascending
+    parts = search_parts(config)
+    inference, start_from_all_cells = parts.inference, parts.start_from_all_cells
+    select_cell, order_values = parts.select_cell, parts.order_values
 
     def solver(grid: Board | str) -> SolveResult:
         return search_csp(
