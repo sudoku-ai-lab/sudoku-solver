@@ -73,6 +73,27 @@ encontrada uma solução dentro desses limites (não é uma prova de insolubilid
 A solução só é reportada após validação independente de todas as regras do Sudoku.
 ```
 
+## 📊 Benchmark
+
+Roda os 10 algoritmos (as 9 configurações e o Min-Conflicts) nos mesmos
+puzzles e salva uma linha por execução em `experiments/results/<rodada>.csv`,
+com um `<rodada>.json` ao lado que registra commit, máquina e parâmetros.
+Os conjuntos de puzzles estão descritos em `datasets/README.md`.
+
+```bash
+python -m sudoku.benchmark                                   # tudo, 10 s por execução
+python -m sudoku.benchmark -d easy50 hardest -n 5 -t 3       # rodada curta
+python -m sudoku.benchmark -a ac3-mrv-lcv min-conflicts -r 3 # 3 repetições
+```
+
+Cada execução roda num processo separado. Quando passa do limite (`--timeout`),
+o processo é encerrado e a linha fica com `status` igual a `timeout`, sem tempo
+nem métricas. Os outros valores de `status` são `solved`, `unsolved` (sem
+solução, ou o Min-Conflicts desistiu) e `error` (exceção ou solução que não
+passou no validador). O Min-Conflicts recebe uma semente derivada de `--seed`,
+do puzzle e da repetição, então a rodada é reproduzível. No Min-Conflicts, `nodes`
+conta as trocas avaliadas e `backtracks` conta os reinícios.
+
 ## 📁 Estrutura
 
 ```
