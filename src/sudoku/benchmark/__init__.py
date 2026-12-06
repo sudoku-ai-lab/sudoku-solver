@@ -1,6 +1,8 @@
 from sudoku.benchmark.algorithms import (
+    ORTOOLS,
     CspRunner,
     MinConflictsRunner,
+    OrToolsRunner,
     Runner,
     default_algorithms,
     select_algorithms,
@@ -12,6 +14,8 @@ __all__ = [
     "COLUMNS",
     "CspRunner",
     "MinConflictsRunner",
+    "ORTOOLS",
+    "OrToolsRunner",
     "Outcome",
     "Runner",
     "Worker",

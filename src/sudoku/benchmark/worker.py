@@ -6,6 +6,7 @@ from multiprocessing.connection import Connection
 from multiprocessing.context import SpawnProcess
 
 from sudoku.benchmark.algorithms import Runner
+from sudoku.benchmark.ortools_solver import has_ortools, solve_ortools
 from sudoku.solvers import SOLVERS, SolveResult, solve_min_conflicts
 
 WARM_UP_SOLUTION = (
@@ -25,6 +26,8 @@ def _warm_up() -> None:
     for solver in SOLVERS.values():
         solver(WARM_UP_GRID)
     solve_min_conflicts(WARM_UP_GRID, seed=0)
+    if has_ortools():
+        solve_ortools(WARM_UP_GRID, seed=0)
 
 
 def _serve(connection: Connection) -> None:

@@ -7,8 +7,10 @@ import pytest
 
 from sudoku.benchmark import (
     COLUMNS,
+    ORTOOLS,
     CspRunner,
     MinConflictsRunner,
+    OrToolsRunner,
     Outcome,
     Worker,
     build_row,
@@ -18,9 +20,11 @@ from sudoku.benchmark import (
     select_algorithms,
 )
 from sudoku.benchmark.cli import main
+from sudoku.benchmark.ortools_solver import has_ortools
 from sudoku.benchmark.runner import summarize, write_rows
 from sudoku.datasets import LoadedDataset, Puzzle
 from sudoku.solvers import SOLVERS, SolveResult
+from sudoku.validation import is_valid_solution
 
 PUZZLE = "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
 SOLUTION = "534678912672195348198342567859761423426853791713924856961537284287419635345286179"
@@ -71,11 +75,24 @@ def dataset(name: str, *grids: str) -> LoadedDataset:
     return LoadedDataset(name, puzzles, ())
 
 
-def test_default_algorithms_cover_all_solvers_and_min_conflicts():
+def test_default_algorithms_cover_all_solvers_min_conflicts_and_optional_ortools():
     algorithms = default_algorithms()
-    assert set(algorithms) == {*SOLVERS, "min-conflicts"}
+    expected = {*SOLVERS, "min-conflicts"}
+    if has_ortools():
+        expected.add(ORTOOLS)
+    assert set(algorithms) == expected
     assert algorithms["ac3"] == CspRunner("ac3")
     assert algorithms["min-conflicts"] == MinConflictsRunner()
+    if has_ortools():
+        assert algorithms[ORTOOLS] == OrToolsRunner()
+
+
+def test_default_algorithms_exclude_ortools_when_unavailable(monkeypatch):
+    monkeypatch.setattr("sudoku.benchmark.algorithms.has_ortools", lambda: False)
+    algorithms = default_algorithms()
+    assert set(algorithms) == {*SOLVERS, "min-conflicts"}
+    with pytest.raises(ValueError, match="experiments"):
+        select_algorithms([ORTOOLS])
 
 
 def test_select_algorithms_keeps_requested_order():
@@ -287,3 +304,36 @@ def test_cli_reports_unknown_names(tmp_path, capsys):
     assert main(["--datasets", "nope", "--output-dir", str(tmp_path)]) == 2
     assert main(["--algorithms", "nope", "--output-dir", str(tmp_path)]) == 2
     assert "erro" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(not has_ortools(), reason="pacote opcional ortools não está instalado")
+def test_ortools_runner_and_cli_benchmark_integration(tmp_path):
+    runner_result = OrToolsRunner()(PUZZLE, 7)
+    assert runner_result.solution == SOLUTION
+    assert is_valid_solution(PUZZLE, runner_result.solution)
+
+    args = [
+        "--datasets",
+        "hardest",
+        "--algorithms",
+        "ac3-mrv-lcv",
+        ORTOOLS,
+        "--limit",
+        "2",
+        "--timeout",
+        "30",
+        "--output-dir",
+        str(tmp_path),
+        "--name",
+        "ortools-run",
+        "--quiet",
+    ]
+    assert main(args) == 0
+    rows = list(csv.DictReader((tmp_path / "ortools-run.csv").open(encoding="utf-8")))
+    assert len(rows) == 4
+    assert all(tuple(row) == COLUMNS for row in rows)
+    assert {row["algorithm"] for row in rows} == {"ac3-mrv-lcv", ORTOOLS}
+    assert {row["status"] for row in rows} == {"solved"}
+
+    metadata = json.loads((tmp_path / "ortools-run.json").read_text(encoding="utf-8"))
+    assert metadata["algorithms"][ORTOOLS] == {"type": "OrToolsRunner", "num_workers": 1}

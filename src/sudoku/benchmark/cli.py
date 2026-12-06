@@ -54,7 +54,11 @@ def build_parser() -> argparse.ArgumentParser:
         "-r", "--repeat", type=int, default=1, help="repetições de cada execução (padrão: 1)"
     )
     parser.add_argument(
-        "-s", "--seed", type=int, default=0, help="semente base do Min-Conflicts (padrão: 0)"
+        "-s",
+        "--seed",
+        type=int,
+        default=0,
+        help="semente base do Min-Conflicts e do OR-Tools (padrão: 0)",
     )
     parser.add_argument(
         "-n", "--limit", type=int, help="usa só os N primeiros puzzles de cada conjunto"
