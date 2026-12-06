@@ -98,6 +98,17 @@ Min-Conflicts, `nodes` conta as trocas avaliadas e `backtracks` conta os
 reinícios; no OR-Tools, `nodes` registra as ramificações (`num_branches`) e
 `backtracks` os conflitos (`num_conflicts`).
 
+Para rodar a suíte balanceada de experimentos e gerar os gráficos Matplotlib em
+`experiments/figures/` (requer o extra `experiments`):
+
+```bash
+python experiments/run_suite.py                              # roda benchmark + gera figuras
+python experiments/analyze_benchmark.py                      # gera figuras do CSV mais recente
+```
+
+A interpretação detalhada dos resultados está documentada em
+[docs/analise_experimentos.md](docs/analise_experimentos.md).
+
 ## 📁 Estrutura
 
 ```
