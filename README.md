@@ -121,6 +121,16 @@ limite (`--timeout`), o processo é encerrado e reiniciado, e a linha fica com
 `error` (exceção ou solução que não passou no validador). O `ortools` só
 aparece quando o extra `experiments` está instalado.
 
+## 🎬 Demonstração interativa
+
+[docs/demo/index.html](docs/demo/index.html) mostra, passo a passo, as
+variáveis, os domínios e as restrições do Sudoku enquanto cada um dos 11
+algoritmos trabalha, com a árvore de busca e os retrocessos. Também está
+publicada em <https://sudoku-ai-lab.github.io/sudoku-solver/demo/>. É uma
+página única em JavaScript: abre direto no navegador, sem instalar nada. As 9
+configurações de busca reproduzem as mesmas contagens de nós e retrocessos do
+pacote Python.
+
 ## 🔁 Reproduzir os experimentos
 
 Os resultados analisados vêm de uma **rodada oficial**, versionada em

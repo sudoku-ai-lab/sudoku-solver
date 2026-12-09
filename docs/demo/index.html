@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudoku CSP passo a passo</title>
+<meta name="claude:search" content="Demonstração interativa do Sudoku modelado como problema de satisfação de restrições: uma grade 9×9 mostra variáveis, domínios como marcações a lápis e as 27 restrições Alldiff. Escolha um puzzle fácil, médio ou difícil e um algoritmo entre backtracking, forward checking, AC-3, MRV, LCV, min-conflicts e uma ilustração do OR-Tools e avance passo a passo, em reprodução automática ou direto para o fim, enquanto a árvore de busca cresce e mostra os retrocessos em vermelho. Parece uma página de passatempo de jornal com anotações a lápis e marca-texto.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning tool, precise and calm, made for presenting in class
+   IDEA the newspaper puzzle page worked in pencil: ink clues, pencil candidates, red pencil cuts, a highlighter over the constraints
+   PICTURE the live 9×9 grid, large, every domain drawn as pencil marks, the current variable ringed and its 20 neighbours highlighted
+   COLOUR white paper and black ink; signal blue for the search's own moves, red pencil for cuts and conflicts, highlighter yellow for constraints; night is ink paper with the same marks
+   TYPE Archivo 800 for title and digits, Archivo for text
+   LAYOUT laptop: grid left with controls under it, panel right (now, numbers, inspector, log); below 860px stack title, grid, controls, panel */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121418);--ink:light-dark(#111214,#ecebe7);--soft:light-dark(#5d626a,#a2a7af);--line:light-dark(#d9dbe0,#2c3038);--paper:light-dark(#ffffff,#181b20);--blue:light-dark(#1d4ed8,#86a8ff);--blueT:light-dark(#e6edff,#1d2a4d);--red:light-dark(#d92d20,#ff7a6b);--redT:light-dark(#fde7e4,#3d1c1a);--hl:light-dark(#fff1a6,#3b3517);--hl2:light-dark(#f3f4f6,#20242b);--panel:light-dark(#f6f6f4,#1a1d22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{padding-bottom:8px}
+h1{font-weight:800;font-size:clamp(30px,4.2vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+h2{font-size:24px;line-height:1.15;letter-spacing:-.01em;margin:0 0 12px}
+.lede{margin:0;max-width:68ch;color:var(--soft)}
+.top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.8fr);gap:16px;align-items:stretch;margin-bottom:clamp(18px,2.4vw,28px)}
+.opts{display:grid;gap:12px;align-content:start}
+.stage{display:grid;grid-template-columns:minmax(0,600px) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:stretch}
+.board .insp{margin-top:16px}
+.board{container-type:inline-size;width:100%}
+.grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));grid-template-rows:repeat(9,minmax(0,1fr));aspect-ratio:1;border:3px solid var(--ink);background:var(--paper)}
+.c{position:relative;overflow:hidden;display:grid;place-items:center;border-right:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer;transition:background .15s}
+.c.br{border-right:2px solid var(--ink)}.c.bb{border-bottom:2px solid var(--ink)}
+.c:nth-child(9n){border-right:0}.c:nth-child(n+73){border-bottom:0}
+.c b{font-weight:800;font-size:6.4cqw;line-height:1}
+.c.g b{color:var(--ink)}.c.a b{color:var(--blue)}.c.m b{color:var(--soft);font-weight:600}
+.pm{display:grid;grid-template-columns:repeat(3,1fr);width:100%;height:100%;padding:6%;font-size:2.55cqw;line-height:1;color:var(--soft)}
+.pm span{display:grid;place-items:center}
+.pm .gone{color:var(--red);text-decoration:line-through 2px;font-weight:700}
+.c b.f{color:var(--soft);font-weight:500;font-size:5cqw;border-bottom:2px dashed currentColor;padding:0 .1em}
+.c .empty{color:var(--red);font-style:normal;font-weight:800;font-size:5cqw}
+.c.u{background:var(--hl2)}
+.c.peer{background:var(--hl)}
+.c.bad{background:var(--redT)}.c.bad b{color:var(--red)}
+.c.cur{background:var(--blueT);box-shadow:inset 0 0 0 3px var(--blue)}
+.c.src{box-shadow:inset 0 0 0 3px var(--ink)}
+.c.back{background:var(--redT);box-shadow:inset 0 0 0 3px var(--red)}
+.c.pin::after{content:"";position:absolute;inset:3px;border:2px dashed var(--soft);pointer-events:none}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ctrl button{flex:1 1 auto;padding:0 10px}
+button,select,input{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:44px;padding:0 14px;border:1.5px solid var(--ink);border-radius:8px;background:var(--bg);font-weight:600;cursor:pointer;white-space:nowrap}
+button:hover{background:var(--hl2)}button:active{transform:translateY(1px)}
+button.pri{background:var(--ink);color:var(--bg)}
+button.pri:hover{background:color-mix(in srgb,var(--ink) 85%,var(--blue))}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.track{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;margin-top:12px;font-size:14px;color:var(--soft)}
+.track output{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--blue);height:28px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:14px;font-size:13px;color:var(--soft)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:16px;height:16px;border-radius:3px;display:inline-block;border:1px solid var(--line)}
+.pick{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.pick label{display:grid;gap:4px;font-size:14px;color:var(--soft)}
+select,input[type=text],input[type=number]{min-height:44px;padding:0 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--paper);width:100%}
+#customBox,#seedBox{grid-column:1/-1}
+#customBox div{display:flex;gap:8px}
+.err{color:var(--red);font-size:14px;margin:4px 0 0}
+.card{background:var(--panel);border-radius:12px;padding:16px 18px}
+.about{font-size:15px;color:var(--soft)}
+.about strong{color:var(--ink)}
+.now h3{margin:0 0 4px;font-size:20px;line-height:1.2}
+.now p{margin:0}
+.now .k{display:inline-block;font-size:13px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--ink);color:var(--bg);margin-bottom:8px}
+.now .k.red{background:var(--red)}.now .k.blue{background:var(--blue)}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-content:start}
+.fig2{border-top:2px solid var(--ink);padding-top:6px}
+.fig2 span{display:block;font-size:13px;color:var(--soft)}
+.fig2 strong{font-size:24px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.insp h3{margin:0;font-size:18px}
+.insp .dom{margin:4px 0 10px;font-size:15px}
+.unit{display:grid;grid-template-columns:7.5em minmax(0,1fr) 1.5em;gap:8px;align-items:center;font-size:14px;margin-top:6px}
+.cells9{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:2px}
+.cells9 i{font-style:normal;text-align:center;font-weight:700;font-size:13px;line-height:22px;border-radius:3px;background:var(--bg);border:1px solid var(--line)}
+.cells9 i.me{border-color:var(--blue);color:var(--blue)}
+.cells9 i.dup{background:var(--redT);color:var(--red)}
+.ok{color:var(--blue);font-weight:700}.pend{color:var(--soft);font-size:13px}.no{color:var(--red);font-weight:700}
+.tree{padding:14px 16px;display:flex;flex-direction:column}
+.th{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px}
+.th h2{font-size:18px;margin:0}
+.th span{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+.tfig{position:relative;flex:1 1 auto;min-height:520px;margin:8px 0 8px;background:var(--paper);border-radius:8px}
+.tfig canvas{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:4px 8px;border-radius:6px;white-space:nowrap;z-index:2}
+.tree .note{margin:0}
+.probe{position:absolute;width:0;height:0;overflow:hidden}
+.cmp{margin-top:0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--soft);font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.sel td{background:var(--blueT)}
+.bar{height:12px;border-radius:2px;background:var(--ink);min-width:2px}
+tr.sel .bar{background:var(--blue)}
+td.bw{width:34%}
+.note{font-size:14px;color:var(--soft);max-width:80ch}
+.cmpgrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start}
+.cmpgrid ul{margin:0;padding-left:1.1em;font-size:15px}
+.cmpgrid li{margin-bottom:8px}
+footer{font-size:13px;color:var(--soft)}
+@media(max-width:1100px){.stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.top{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.top .figs{grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:860px){.stage,.cmpgrid{grid-template-columns:minmax(0,1fr)}.board{max-width:600px;margin:0 auto;width:100%}.tfig{flex:none;height:460px;min-height:0}}
+@media(max-width:600px){.ctrl button{flex:1 1 30%;padding:0 6px;font-size:15px}.unit{grid-template-columns:minmax(0,1fr) 1.2em}.unit>span:first-child{grid-column:1/-1}table{font-size:13px}th,td{padding:6px 4px}.pick{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:minmax(0,1fr)}.top .figs{grid-template-columns:repeat(2,minmax(0,1fr))}.tfig{height:400px}}
+@media(prefers-reduced-motion:reduce){.c{transition:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Sudoku como CSP, passo a passo</h1>
+<p class="lede">Cada casa é uma variável com domínio {1, …, 9}, e 27 restrições Alldiff ligam as linhas, as colunas e os blocos. Escolha um algoritmo e acompanhe cada escolha de variável, cada corte de domínio e cada retrocesso.</p>
+</div></header>
+
+<main class="band" style="padding-top:12px">
+<div class="wrap top">
+<div class="opts">
+<div class="pick">
+<label>Algoritmo<select id="algo"></select></label>
+<label>Puzzle<select id="pz">
+<optgroup label="Fácil">
+<option value="003020600900305001001806400008102900700000008006708200002609500800203009005010300">Fácil: easy50 nº 1</option>
+<option value="200080300060070084030500209000105408000000000402706000301007040720040060004010003">Fácil: easy50 nº 2</option>
+<option value="030050040008010500460000012070502080000603000040109030250000098001020600080060020">Fácil: easy50 nº 4</option>
+</optgroup>
+<optgroup label="Médio">
+<option value="700980052850741300003000080009800000280100600300009070500010900048095000031008064">Médio: Kaggle, 34 pistas</option>
+</optgroup>
+<optgroup label="Difícil (top95 é o mais difícil)">
+<option value="009201450006000002015000007002000003060000500173080029000356004600000090008400010">Difícil: Kaggle, 29 pistas</option>
+<option value="600000803040700000000000000000504070300200000106000000020000050000080600000010000">Muito difícil: top95 nº 3</option>
+</optgroup>
+<option value="custom">Colar outra grade…</option>
+</select></label>
+<div id="customBox" hidden><label for="custom">81 caracteres, com 0 ou . nas casas vazias</label><div><input type="text" id="custom" inputmode="numeric" autocomplete="off" spellcheck="false"><button id="bLoad">Carregar</button></div><p class="err" id="err" hidden></p></div>
+<div id="seedBox" hidden><label>Semente do Min-Conflicts<input type="number" id="seed" value="7" min="0" step="1"></label></div>
+</div>
+<div class="card about" id="about"></div>
+</div>
+<div class="card now" id="now"></div>
+<div class="figs" id="figs"></div>
+</div>
+<div class="wrap stage">
+<section class="board" aria-label="Grade do Sudoku">
+<div class="grid" id="grid" role="grid"></div>
+<div class="ctrl">
+<button id="bReset" title="Início (tecla Home)">⟲ Início</button>
+<button id="bBack" title="Passo anterior (seta para a esquerda)">◀ Voltar</button>
+<button id="bStep" class="pri" title="Próximo passo (seta para a direita)">Passo ▶</button>
+<button id="bNext" title="Pula até a próxima decisão da busca (tecla N)">Decisão ⏭</button>
+<button id="bPlay" title="Reprodução automática (barra de espaço)">▶ Rodar</button>
+<button id="bEnd" title="Vai direto ao resultado (tecla End)">Resolver tudo</button>
+</div>
+<div class="track"><span>Passo</span><input type="range" id="scrub" min="0" max="0" value="0" aria-label="Linha do tempo"><output id="pos">0 / 0</output></div>
+<div class="track"><span>Velocidade</span><input type="range" id="speed" min="0" max="9" value="4" aria-label="Velocidade"><output id="spd"></output></div>
+<div class="legend">
+<span><i class="sw" style="background:var(--paper)"></i><b style="font-weight:800">5</b> pista</span>
+<span><b style="color:var(--blue);font-weight:800">5</b> atribuída pela busca</span>
+<span style="color:var(--soft)">1 2 3 domínio restante</span>
+<span><u style="color:var(--soft);text-decoration:underline dashed 2px;text-underline-offset:3px">4</u> domínio unitário, ainda não atribuída</span>
+<span><s style="color:var(--red);font-weight:700">4</s> valor cortado agora</span>
+<span><i class="sw" style="background:var(--blueT);box-shadow:inset 0 0 0 2px var(--blue)"></i>variável atual</span>
+<span><i class="sw" style="background:var(--hl)"></i>vizinhos / restrição em jogo</span>
+<span><i class="sw" style="background:var(--redT)"></i>conflito ou retrocesso</span>
+</div>
+<div class="card insp" id="insp"></div>
+</section>
+<aside class="card tree" aria-label="Árvore de busca"><div class="th"><h2 id="treeTitle">Árvore de busca</h2><span id="treeStats"></span></div><div class="tfig" id="tfig"><canvas id="tree" aria-label="Árvore de busca"></canvas><div id="tip" hidden></div></div><p class="note" id="treeCap"></p></aside>
+</div></main>
+
+<section class="band" style="border-top:1px solid var(--line)"><div class="wrap cmpgrid">
+<div>
+<h2 id="cmpTitle">Os 11 algoritmos neste puzzle</h2>
+<div class="scroll"><table id="cmp"><thead><tr><th>Algoritmo</th><th style="text-align:right">Nós</th><th>escala log</th><th style="text-align:right">Retrocessos</th><th style="text-align:right">Passos</th><th style="text-align:right">Tempo</th></tr></thead><tbody></tbody></table></div>
+<p class="note">Clique numa linha para assistir. Nós e retrocessos só se comparam entre as 9 configurações de busca. O tempo é medido aqui no navegador, em JavaScript e sem gravar os passos (média de várias execuções quando é rápido); o Python do projeto é de 10 a 30 vezes mais lento, e a ordem pode mudar: em JavaScript cada nó do backtracking custa tão pouco que ele chega a ganhar do Forward Checking sem MRV, o que não acontece no Python. No Min-Conflicts os nós são trocas avaliadas e os retrocessos, reinícios; na ilustração do OR-Tools são ramificações e conflitos.</p>
+</div>
+<div>
+<h2>Como ler a demonstração</h2>
+<ul>
+<li><strong>Variável</strong> X<sub>l,c</sub>: a casa da linha l e coluna c. Passe o mouse ou toque numa casa para ver o domínio e as três restrições dela.</li>
+<li><strong>Domínio</strong>: os números a lápis. A inferência risca de vermelho o que deixa de ser possível.</li>
+<li><strong>Restrições</strong>: as 27 Alldiff. Em amarelo, os 20 vizinhos da variável atual ou a unidade que gerou o passo.</li>
+<li><strong>Árvore</strong>: cada nó é uma atribuição. Descer é aprofundar; um ramo vermelho foi desfeito por retrocesso. Clique num nó para ir até ele.</li>
+<li><strong>Dificuldade</strong>: no Kaggle o rótulo vem só do número de pistas, e o "hard" ainda é fácil para quem tem inferência. O top95 nº 3 é onde as abordagens se separam: o backtracking precisa de 89.343 nós, o Forward Checking + MRV de 1.944.</li>
+<li>Teclado: setas para avançar e voltar, espaço para rodar, N para a próxima decisão, End para resolver tudo.</li>
+</ul>
+</div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+<p class="note" style="margin:0">As 9 configurações de busca seguem o código Python do projeto (src/sudoku) e dão as mesmas contagens de nós e retrocessos. O Min-Conflicts segue o mesmo algoritmo, mas o gerador aleatório do navegador é outro, então a sequência não é a mesma do Python. O OR-Tools CP-SAT roda em C++ e não executa aqui: a opção mostra a propagação global do AllDifferent (eliminação e valor único na unidade), que é o motivo de o CP-SAT resolver quase todos os puzzles sem ramificar.</p>
+</div></footer>
+<div class="probe" aria-hidden="true"><span id="pInk" style="color:var(--ink)"></span><span id="pBlue" style="color:var(--blue)"></span><span id="pRed" style="color:var(--red)"></span><span id="pSoft" style="color:var(--soft)"></span><span id="pLine" style="color:var(--line)"></span><span id="pBg" style="color:var(--paper)"></span></div>
+<script id="eng">
+/* ENGINE-START */
+const FULL = 0x3FE;
+const ROWS = [], COLS = [], BOXES = [];
+for (let i = 0; i < 9; i++) {
+  ROWS.push([...Array(9)].map((_, c) => i * 9 + c));
+  COLS.push([...Array(9)].map((_, r) => r * 9 + i));
+  const t = 3 * Math.floor(i / 3), l = 3 * (i % 3);
+  BOXES.push([...Array(9)].map((_, k) => (t + Math.floor(k / 3)) * 9 + l + (k % 3)));
+}
+const UNITS = ROWS.concat(COLS, BOXES);
+const PEERS = [...Array(81)].map((_, c) => {
+  const s = new Set();
+  UNITS.forEach(u => { if (u.includes(c)) u.forEach(x => s.add(x)); });
+  s.delete(c);
+  return [...s].sort((a, b) => a - b);
+});
+const ROWCOL = [...Array(81)].map((_, c) => PEERS[c].filter(d => d % 9 === c % 9 || Math.floor(d / 9) === Math.floor(c / 9)));
+const PC = [...Array(1024)].map((_, m) => { let n = 0; for (let v = 1; v <= 9; v++) n += (m >> v) & 1; return n; });
+const vals = m => { const r = []; for (let v = 1; v <= 9; v++) if ((m >> v) & 1) r.push(v); return r; };
+const one = m => { for (let v = 1; v <= 9; v++) if (m === 1 << v) return v; return 0; };
+const boxOf = c => Math.floor(c / 27) * 3 + Math.floor((c % 9) / 3);
+const TRUNC = { trunc: true };
+
+function parse(s) {
+  s = (s || '').replace(/\s/g, '');
+  if (s.length !== 81 || /[^0-9.]/.test(s)) return null;
+  return [...s].map(ch => (ch === '.' ? 0 : +ch));
+}
+function clueConflict(p) {
+  for (let c = 0; c < 81; c++) if (p[c]) for (const d of PEERS[c]) if (d > c && p[d] === p[c]) return [c, d];
+  return null;
+}
+function validSolution(p, sol) {
+  if (!sol || sol.some((v, i) => !v || (p[i] && p[i] !== v))) return false;
+  return UNITS.every(u => new Set(u.map(i => sol[i])).size === 9);
+}
+
+/* Rastro: cada evento guarda um retrato (domínio | flag << 12) das 81 casas. */
+function makeTrace(rec, cap, limit = Infinity) {
+  return { rec, cap, limit, count: 0, ev: [], buf: new Uint16Array(rec ? 81 * 2048 : 0), truncated: false };
+}
+function emit(T, S, e) {
+  T.count++;
+  if (!T.rec) return;
+  const n = T.ev.length;
+  if (n >= T.cap) { T.truncated = true; throw TRUNC; }
+  if ((n + 1) * 81 > T.buf.length) { const b = new Uint16Array(T.buf.length * 2); b.set(T.buf); T.buf = b; }
+  for (let i = 0, o = n * 81; i < 81; i++) T.buf[o + i] = S.dom[i] | (S.flag[i] << 12);
+  T.ev.push(e);
+}
+const tick = (T, S) => { if (S.nodes > T.limit) { T.truncated = true; throw TRUNC; } };
+const snap = (T, i) => T.buf.subarray(i * 81, i * 81 + 81);
+function newState(p) {
+  const S = { dom: new Uint16Array(81), flag: new Uint8Array(81), nodes: 0, bt: 0, rev: 0 };
+  for (let i = 0; i < 81; i++) { S.dom[i] = p[i] ? 1 << p[i] : FULL; S.flag[i] = p[i] ? 1 : 0; }
+  return S;
+}
+function finish(T, S, p, ok, extra) {
+  const sol = ok ? [...S.dom].map(one) : null;
+  if (ok) for (let i = 0; i < 81; i++) if (!S.flag[i]) S.flag[i] = 2;
+  const valid = ok && validSolution(p, sol);
+  try { emit(T, S, { k: ok ? 'solved' : 'fail', n: S.nodes, b: S.bt, ok: valid }); } catch (e) { if (e !== TRUNC) throw e; }
+  return Object.assign({ solved: ok, valid, sol, nodes: S.nodes, bt: S.bt, rev: S.rev, trace: T }, extra || {});
+}
+function guard(fn, T, S, p) {
+  try { return fn(); } catch (e) {
+    if (e !== TRUNC) throw e;
+    return { solved: false, valid: false, sol: null, nodes: S.nodes, bt: S.bt, rev: S.rev, trace: T, truncated: true };
+  }
+}
+
+/* Backtracking ingênuo: casas em ordem de índice, valores 1..9, sem domínios. */
+function solveBT(p, T) {
+  const S = newState(p);
+  const cells = p.slice();
+  const search = (start, depth) => {
+    let i = start;
+    while (i < 81 && cells[i]) i++;
+    if (i === 81) return true;
+    for (let v = 1; v <= 9; v++) {
+      const hit = PEERS[i].find(d => cells[d] === v);
+      if (hit !== undefined) { emit(T, S, { k: 'clash', c: i, v, o: hit, n: S.nodes, b: S.bt, d: depth }); continue; }
+      cells[i] = v; S.dom[i] = 1 << v; S.flag[i] = 2; S.nodes++; tick(T, S);
+      emit(T, S, { k: 'assign', c: i, v, n: S.nodes, b: S.bt, d: depth + 1 });
+      if (search(i + 1, depth + 1)) return true;
+      cells[i] = 0; S.dom[i] = FULL; S.flag[i] = 0; S.bt++;
+      emit(T, S, { k: 'undo', c: i, v, n: S.nodes, b: S.bt, d: depth });
+    }
+    emit(T, S, { k: 'dead', c: i, n: S.nodes, b: S.bt, d: depth });
+    return false;
+  };
+  return guard(() => { emit(T, S, { k: 'start', x: 'bt', n: 0, b: 0, d: 0 }); return finish(T, S, p, search(0, 0)); }, T, S, p);
+}
+
+/* Busca com domínios (forward checking ou AC-3), MRV e LCV opcionais: espelha csp_search.py. */
+function solveDS(p, inf, mrv, lcv, T) {
+  const S = newState(p);
+  const unassigned = [];
+  for (let i = 0; i < 81; i++) if (PC[S.dom[i]] > 1) unassigned.push(i);
+  let depth = 0;
+  const remove = (c, v, trail) => { S.dom[c] &= ~(1 << v); trail.push(c, v); };
+  const restore = trail => { for (let k = trail.length - 2; k >= 0; k -= 2) S.dom[trail[k]] |= 1 << trail[k + 1]; return trail.length / 2; };
+  const fc = (list, trail) => {
+    for (const c of list) {
+      const v = one(S.dom[c]);
+      for (const d of PEERS[c]) if ((S.dom[d] >> v) & 1) {
+        remove(d, v, trail);
+        emit(T, S, { k: 'prune', i: 'fc', c: d, v, o: c, n: S.nodes, b: S.bt, d: depth });
+        if (!S.dom[d]) { emit(T, S, { k: 'wipe', c: d, o: c, n: S.nodes, b: S.bt, d: depth }); return false; }
+      }
+    }
+    return true;
+  };
+  const ac3 = (list, trail) => {
+    const q = [];
+    for (const c of list) for (const d of PEERS[c]) q.push(d, c);
+    let h = 0;
+    emit(T, S, { k: 'queue', q: q.length / 2, n: S.nodes, b: S.bt, d: depth, c: list.length === 1 ? list[0] : undefined });
+    while (h < q.length) {
+      const c = q[h++], d = q[h++];
+      S.rev++;
+      if (PC[S.dom[d]] !== 1) continue;
+      const v = one(S.dom[d]);
+      if (!((S.dom[c] >> v) & 1)) continue;
+      remove(c, v, trail);
+      for (const o of PEERS[c]) if (o !== d) q.push(o, c);
+      emit(T, S, { k: 'prune', i: 'ac3', c, v, o: d, q: (q.length - h) / 2, n: S.nodes, b: S.bt, d: depth });
+      if (!S.dom[c]) { emit(T, S, { k: 'wipe', c, o: d, n: S.nodes, b: S.bt, d: depth }); return false; }
+    }
+    return true;
+  };
+  const infer = inf === 'ac3' ? ac3 : fc;
+  const impact = (c, v) => PEERS[c].reduce((s, d) => s + ((S.dom[d] >> v) & 1), 0);
+  const search = () => {
+    if (!unassigned.length) return true;
+    let cell = unassigned[0];
+    if (mrv) for (const c of unassigned) if (PC[S.dom[c]] < PC[S.dom[cell]] || (PC[S.dom[c]] === PC[S.dom[cell]] && c < cell)) cell = c;
+    emit(T, S, { k: 'select', c: cell, x: PC[S.dom[cell]], mrv, n: S.nodes, b: S.bt, d: depth });
+    const pos = unassigned.indexOf(cell);
+    unassigned.splice(pos, 1);
+    let order = vals(S.dom[cell]);
+    if (lcv) {
+      const imp = {};
+      order.forEach(v => { imp[v] = impact(cell, v); });
+      order.sort((a, b) => imp[a] - imp[b] || a - b);
+      emit(T, S, { k: 'order', c: cell, x: order.map(v => [v, imp[v]]), n: S.nodes, b: S.bt, d: depth });
+    }
+    for (const v of order) {
+      const trail = [];
+      for (const o of vals(S.dom[cell])) if (o !== v) remove(cell, o, trail);
+      S.flag[cell] = 2; S.nodes++; tick(T, S); depth++;
+      emit(T, S, { k: 'assign', c: cell, v, n: S.nodes, b: S.bt, d: depth });
+      if (infer([cell], trail) && search()) return true;
+      const k = restore(trail);
+      S.flag[cell] = 0; S.bt++; depth--;
+      emit(T, S, { k: 'undo', c: cell, v, x: k, n: S.nodes, b: S.bt, d: depth });
+    }
+    unassigned.splice(pos, 0, cell);
+    emit(T, S, { k: 'dead', c: cell, n: S.nodes, b: S.bt, d: depth });
+    return false;
+  };
+  const start = inf === 'ac3' ? [...Array(81).keys()] : [...Array(81).keys()].filter(i => p[i]);
+  return guard(() => {
+    emit(T, S, { k: 'start', x: inf, g: start.length, n: 0, b: 0, d: 0 });
+    return finish(T, S, p, infer(start, []) && search());
+  }, T, S, p);
+}
+
+/* Min-Conflicts: blocos como permutações, trocas dentro do bloco (min_conflicts.py). */
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function score(cells) {
+  let s = 0;
+  for (let u = 0; u < 18; u++) {
+    const f = new Uint8Array(10);
+    for (const i of UNITS[u]) f[cells[i]]++;
+    for (let v = 1; v <= 9; v++) s += (f[v] * (f[v] - 1)) / 2;
+  }
+  return s;
+}
+function solveMC(p, T, seed, maxIt = 50000, maxRestarts = 10) {
+  const S = newState(p);
+  const R = rng(seed);
+  const pick = a => a[Math.floor(R() * a.length)];
+  const free = BOXES.map(b => b.filter(i => !p[i]));
+  const cells = p.slice();
+  const sync = () => { for (let i = 0; i < 81; i++) { S.dom[i] = 1 << cells[i]; if (!p[i]) S.flag[i] = 3; } };
+  let it = 0, best = Infinity, init = null;
+  return guard(() => {
+    emit(T, S, { k: 'start', x: 'mc', n: 0, b: 0, d: 0 });
+    for (let r = 0; r < maxRestarts; r++) {
+      for (const b of BOXES) {
+        const have = new Set(b.filter(i => p[i]).map(i => p[i]));
+        const miss = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(v => !have.has(v));
+        for (let i = miss.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [miss[i], miss[j]] = [miss[j], miss[i]]; }
+        b.filter(i => !p[i]).forEach((i, k) => { cells[i] = miss[k]; });
+      }
+      let sc = score(cells);
+      if (init === null) init = sc;
+      best = Math.min(best, sc);
+      S.bt = r; sync();
+      emit(T, S, { k: 'mcinit', r, x: sc, n: S.nodes, b: r, it });
+      for (let k = 0; k <= maxIt; k++) {
+        if (sc === 0) { S.bt = r; return finish(T, S, p, true, { it, init }); }
+        if (it >= maxIt * maxRestarts) break;
+        const conf = [];
+        for (let i = 0; i < 81; i++) if (!p[i] && ROWCOL[i].some(d => cells[d] === cells[i])) conf.push(i);
+        if (!conf.length) break;
+        const c = pick(conf);
+        const cand = free[boxOf(c)].filter(o => o !== c);
+        if (!cand.length) break;
+        emit(T, S, { k: 'mcpick', c, x: sc, m: conf.length, cand, n: S.nodes, b: r, it });
+        let bs = Infinity, moves = [];
+        for (const o of cand) {
+          [cells[c], cells[o]] = [cells[o], cells[c]];
+          const s2 = score(cells);
+          [cells[c], cells[o]] = [cells[o], cells[c]];
+          S.nodes++;
+          if (s2 < bs) { bs = s2; moves = [o]; } else if (s2 === bs) moves.push(o);
+        }
+        tick(T, S);
+        const o = pick(moves);
+        [cells[c], cells[o]] = [cells[o], cells[c]];
+        it++;
+        const before = sc;
+        sc = score(cells);
+        best = Math.min(best, sc);
+        sync();
+        emit(T, S, { k: 'mcswap', c, o, x: sc, y: before, n: S.nodes, b: r, it });
+      }
+    }
+    S.bt = maxRestarts;
+    return finish(T, S, p, false, { it, init, best });
+  }, T, S, p);
+}
+
+/* Ilustração da propagação global de AllDifferent (o que o CP-SAT faz antes de ramificar). */
+function solveGP(p, T) {
+  const S = newState(p);
+  let depth = 0;
+  const remove = (c, v, trail) => { S.dom[c] &= ~(1 << v); trail.push(c, v); };
+  const propagate = trail => {
+    for (let changed = true; changed;) {
+      changed = false;
+      for (let c = 0; c < 81; c++) {
+        if (PC[S.dom[c]] !== 1) continue;
+        const v = one(S.dom[c]);
+        for (const d of PEERS[c]) if ((S.dom[d] >> v) & 1) {
+          remove(d, v, trail); changed = true;
+          emit(T, S, { k: 'prune', i: 'gp', c: d, v, o: c, n: S.nodes, b: S.bt, d: depth });
+          if (!S.dom[d]) { emit(T, S, { k: 'wipe', c: d, o: c, n: S.nodes, b: S.bt, d: depth }); return false; }
+        }
+      }
+      if (changed) continue;
+      for (let u = 0; u < 27; u++) for (let v = 1; v <= 9; v++) {
+        const at = UNITS[u].filter(i => (S.dom[i] >> v) & 1);
+        if (!at.length) { emit(T, S, { k: 'nohome', u, v, n: S.nodes, b: S.bt, d: depth }); return false; }
+        if (at.length === 1 && PC[S.dom[at[0]]] > 1) {
+          for (const o of vals(S.dom[at[0]])) if (o !== v) remove(at[0], o, trail);
+          changed = true;
+          emit(T, S, { k: 'hidden', c: at[0], v, u, n: S.nodes, b: S.bt, d: depth });
+        }
+      }
+    }
+    return true;
+  };
+  const search = () => {
+    let cell = -1;
+    for (let c = 0; c < 81; c++) if (PC[S.dom[c]] > 1 && (cell < 0 || PC[S.dom[c]] < PC[S.dom[cell]])) cell = c;
+    if (cell < 0) return true;
+    for (const v of vals(S.dom[cell])) {
+      const trail = [];
+      for (const o of vals(S.dom[cell])) if (o !== v) remove(cell, o, trail);
+      S.flag[cell] = 2; S.nodes++; tick(T, S); depth++;
+      emit(T, S, { k: 'branch', c: cell, v, n: S.nodes, b: S.bt, d: depth });
+      if (propagate(trail) && search()) return true;
+      for (let k = trail.length - 2; k >= 0; k -= 2) S.dom[trail[k]] |= 1 << trail[k + 1];
+      S.flag[cell] = 0; S.bt++; depth--;
+      emit(T, S, { k: 'undo', c: cell, v, x: trail.length / 2, n: S.nodes, b: S.bt, d: depth });
+    }
+    return false;
+  };
+  return guard(() => {
+    emit(T, S, { k: 'start', x: 'gp', n: 0, b: 0, d: 0 });
+    return finish(T, S, p, propagate([]) && search());
+  }, T, S, p);
+}
+
+const ALGOS = [
+  { id: 'backtracking', name: 'Backtracking', group: 'Busca sistemática', run: (p, T) => solveBT(p, T) },
+  { id: 'forward-checking', name: 'Forward Checking', group: 'Busca sistemática', run: (p, T) => solveDS(p, 'fc', false, false, T) },
+  { id: 'forward-checking-lcv', name: 'Forward Checking + LCV', group: 'Busca sistemática', run: (p, T) => solveDS(p, 'fc', false, true, T) },
+  { id: 'forward-checking-mrv', name: 'Forward Checking + MRV', group: 'Busca sistemática', run: (p, T) => solveDS(p, 'fc', true, false, T) },
+  { id: 'forward-checking-mrv-lcv', name: 'Forward Checking + MRV + LCV', group: 'Busca sistemática', run: (p, T) => solveDS(p, 'fc', true, true, T) },
+  { id: 'ac3', name: 'AC-3', group: 'Busca sistemática', run: (p, T) => solveDS(p, 'ac3', false, false, T) },
+  { id: 'ac3-lcv', name: 'AC-3 + LCV', group: 'Busca sistemática', run: (p, T) => solveDS(p, 'ac3', false, true, T) },
+  { id: 'ac3-mrv', name: 'AC-3 + MRV', group: 'Busca sistemática', run: (p, T) => solveDS(p, 'ac3', true, false, T) },
+  { id: 'ac3-mrv-lcv', name: 'AC-3 + MRV + LCV', group: 'Busca sistemática', run: (p, T) => solveDS(p, 'ac3', true, true, T) },
+  { id: 'min-conflicts', name: 'Min-Conflicts', group: 'Busca local', run: (p, T, seed) => solveMC(p, T, seed) },
+  { id: 'ortools', name: 'OR-Tools CP-SAT (ilustração)', group: 'Referência externa', run: (p, T) => solveGP(p, T) },
+];
+/* ENGINE-END */
+</script>
+<script>
+{
+
+/* ---------- Interface ---------- */
+const OFFICIAL = {
+  'backtracking': ['87,3%', '16,99 ms'], 'forward-checking': ['92,8%', '2,73 ms'], 'forward-checking-lcv': ['90,1%', '3,89 ms'],
+  'forward-checking-mrv': ['99,4%', '0,96 ms'], 'forward-checking-mrv-lcv': ['97,8%', '1,13 ms'], 'ac3': ['95,6%', '5,1–5,6 ms'],
+  'ac3-lcv': ['92,8%', '5,1–5,6 ms'], 'ac3-mrv': ['96,1%', '5,1–5,6 ms'], 'ac3-mrv-lcv': ['95,0%', '5,1–5,6 ms'],
+  'min-conflicts': ['64,1%', '157,16 ms'], 'ortools': ['100%', '3,64 ms'],
+};
+const TXT_FC = 'Ao atribuir um valor, ele sai do domínio dos 20 vizinhos; se algum vizinho fica sem opções, a escolha é desfeita na hora.';
+const TXT_AC = 'Mantém a consistência de arcos: quando uma casa fica com um único valor, ele sai dos vizinhos, o que pode deixar outros com um único valor, em cadeia. Roda na grade toda antes da busca e depois de cada atribuição (MAC).';
+const TXT_MRV = ' MRV escolhe a casa com menos valores restantes (falha cedo).';
+const TXT_LCV = ' LCV tenta primeiro o valor que tira menos opções dos vizinhos.';
+const ABOUT = {
+  'backtracking': 'Baseline. Preenche as casas na ordem do índice e testa 1 a 9; um valor só entra se não repete nenhum vizinho já preenchido. Sem inferência, o domínio nunca encolhe e o erro só aparece lá na frente.',
+  'forward-checking': TXT_FC, 'forward-checking-lcv': TXT_FC + TXT_LCV, 'forward-checking-mrv': TXT_FC + TXT_MRV,
+  'forward-checking-mrv-lcv': TXT_FC + TXT_MRV + TXT_LCV, 'ac3': TXT_AC, 'ac3-lcv': TXT_AC + TXT_LCV, 'ac3-mrv': TXT_AC + TXT_MRV,
+  'ac3-mrv-lcv': TXT_AC + TXT_MRV + TXT_LCV,
+  'min-conflicts': 'Busca local. Começa com a grade cheia, cada bloco já com 1 a 9, e conserta: sorteia uma casa em conflito e faz a troca dentro do bloco que deixa menos conflitos. É incompleto: se desiste, não prova nada.',
+  'ortools': 'Referência externa, fora do ranking. O CP-SAT roda em C++; aqui aparece a propagação global do AllDifferent (eliminação e valor único na unidade) que ele faz antes de ramificar.',
+};
+const LABEL = { start: 'Início', select: 'Escolha de variável', order: 'Ordem dos valores (LCV)', assign: 'Atribuição', clash: 'Teste falhou', prune: 'Corte de domínio', queue: 'Fila do AC-3', wipe: 'Domínio vazio', undo: 'Retrocesso', dead: 'Sem valores', solved: 'Resolvido', fail: 'Sem solução', mcinit: 'Grade inicial', mcpick: 'Casa em conflito', mcswap: 'Troca', hidden: 'Valor único na unidade', nohome: 'Valor sem lugar', branch: 'Ramificação' };
+const TONE = { assign: 'blue', select: 'blue', branch: 'blue', mcswap: 'blue', solved: 'blue', clash: 'red', wipe: 'red', undo: 'red', dead: 'red', fail: 'red', nohome: 'red' };
+const DEC = new Set(['select', 'assign', 'undo', 'dead', 'branch', 'mcswap', 'mcinit', 'hidden', 'solved', 'fail']);
+const SPEEDS = [1, 2, 4, 8, 15, 30, 60, 120, 300, 1000];
+const $ = id => document.getElementById(id);
+const X = c => `X<sub>${Math.floor(c / 9) + 1},${c % 9 + 1}</sub>`;
+const unitName = u => (u < 9 ? `linha ${u + 1}` : u < 18 ? `coluna ${u - 8}` : `bloco ${u - 17}`);
+const shared = (a, b) => (Math.floor(a / 9) === Math.floor(b / 9) ? `linha ${Math.floor(a / 9) + 1}` : a % 9 === b % 9 ? `coluna ${a % 9 + 1}` : `bloco ${boxOf(a) + 1}`);
+const set = m => (m ? `{${vals(m).join(', ')}}` : '∅');
+const fmt = n => n.toLocaleString('pt-BR');
+
+let puzzle = $('pz').value, algoId = 'forward-checking-mrv', seed = 7, p = parse(puzzle);
+let T, R, cmpRes = {}, worker = null, job = 0, pos = 0, playing = false, hover = null, pin = null, acc = 0, last = 0;
+
+$('algo').innerHTML = ['Busca sistemática', 'Busca local', 'Referência externa'].map(g =>
+  `<optgroup label="${g}">${ALGOS.filter(a => a.group === g).map(a => `<option value="${a.id}">${a.name}</option>`).join('')}</optgroup>`).join('');
+
+function describe(e, s) {
+  const k = e.k, mc = algoId === 'min-conflicts';
+  if (k === 'start') {
+    if (e.x === 'bt') return `${p.filter(v => !v).length} casas vazias com domínio {1, …, 9}. O backtracking não corta domínios: só testa se o valor repete um vizinho já preenchido.`;
+    if (e.x === 'fc') return `Forward checking inicial: cada uma das ${e.g} pistas tira o próprio valor do domínio dos seus 20 vizinhos.`;
+    if (e.x === 'ac3') return 'AC-3 inicial sobre a grade inteira, antes de qualquer atribuição.';
+    if (e.x === 'mc') return 'O Min-Conflicts não usa domínios: trabalha sempre com a grade inteira preenchida e conta conflitos.';
+    return 'Propagação global do AllDifferent antes de qualquer ramificação.';
+  }
+  if (k === 'queue') return e.c !== undefined ? `AC-3 depois da atribuição a ${X(e.c)}: ${e.q} arcos (vizinho, ${X(e.c)}) entram na fila.` : `Fila inicial do AC-3: ${fmt(e.q)} arcos, um para cada par de vizinhos (81 × 20).`;
+  if (k === 'select') return e.mrv ? `MRV escolhe ${X(e.c)}: é a casa com o menor domínio, |D| = ${e.x}, ${set(s[e.c] & FULL)}. Empate fica com o menor índice.` : `Escolhe ${X(e.c)}, a próxima casa vazia na ordem do índice. D = ${set(s[e.c] & FULL)}.`;
+  if (k === 'order') return `LCV ordena os valores de ${X(e.c)} pelo número de opções que tirariam dos vizinhos: ${e.x.map(([v, n]) => `${v} (tira ${n})`).join(', ')}.`;
+  if (k === 'assign') return `${X(e.c)} = ${e.v}. Nó nº ${fmt(e.n)}, profundidade ${e.d}.${algoId === 'backtracking' ? ' Nenhum vizinho tem esse valor.' : ''}`;
+  if (k === 'clash') return `Testa ${X(e.c)} = ${e.v}: viola o Alldiff da ${shared(e.c, e.o)}, porque ${X(e.o)} já vale ${e.v}. O valor é descartado sem contar nó.`;
+  if (k === 'prune') {
+    const left = set(s[e.c] & FULL);
+    if (e.i === 'ac3') return `revise(${X(e.c)}, ${X(e.o)}): D(${X(e.o)}) = {${e.v}}, então ${e.v} sai de D(${X(e.c)}). Sobra ${left}. Fila: ${fmt(e.q)} arcos.`;
+    if (e.i === 'gp') return `AllDifferent: ${X(e.o)} = ${e.v}, então ${e.v} sai do domínio de ${X(e.c)}. Sobra ${left}.`;
+    return `${X(e.o)} = ${e.v}, então ${e.v} sai do domínio do vizinho ${X(e.c)}. Sobra ${left}.`;
+  }
+  if (k === 'wipe') return `O domínio de ${X(e.c)} ficou vazio. A atribuição atual leva a um beco sem saída e precisa ser desfeita.`;
+  if (k === 'undo') return `Retrocesso nº ${fmt(e.b)}: desfaz ${X(e.c)} = ${e.v}${e.x ? ` e devolve ${e.x} valores cortados aos domínios` : ''}.`;
+  if (k === 'dead') return `Nenhum valor de ${X(e.c)} deu certo: a busca volta para a decisão anterior.`;
+  if (k === 'solved') return mc ? `Zero conflitos após ${fmt(R.it ?? 0)} trocas (${fmt(e.n)} avaliadas). ${e.ok ? 'Solução conferida nas 27 restrições e nas pistas.' : ''}` : `Solução com ${fmt(e.n)} ${algoId === 'ortools' ? 'ramificações' : 'nós'} e ${fmt(e.b)} ${algoId === 'ortools' ? 'conflitos' : 'retrocessos'}. ${e.ok ? 'Conferida nas 27 restrições e nas pistas.' : ''}`;
+  if (k === 'fail') return mc ? 'Esgotou iterações e reinícios sem zerar os conflitos. Isso não prova que o puzzle não tem solução.' : 'A busca esgotou todas as opções: o puzzle não tem solução.';
+  if (k === 'mcinit') return `Reinício ${e.r + 1}: cada bloco recebe os dígitos que faltam em ordem aleatória. Os blocos já são válidos; sobram ${e.x} conflitos em linhas e colunas.`;
+  if (k === 'mcpick') return `Sorteia ${X(e.c)} entre as ${e.m} casas em conflito e avalia ${e.cand.length} trocas com as casas livres do bloco ${boxOf(e.c) + 1}.`;
+  if (k === 'mcswap') return `Troca ${X(e.c)} ↔ ${X(e.o)}: conflitos ${e.y} → ${e.x}. Iteração ${fmt(e.it)}.`;
+  if (k === 'hidden') return `Na ${unitName(e.u)}, o valor ${e.v} só cabe em ${X(e.c)}: o domínio dela vira {${e.v}}.`;
+  if (k === 'nohome') return `Na ${unitName(e.u)}, o valor ${e.v} não cabe em lugar nenhum: falha.`;
+  if (k === 'branch') return `A propagação parou. Ramifica em ${X(e.c)} = ${e.v}, a casa de menor domínio.`;
+  return '';
+}
+function conflicts(s) {
+  const bad = new Set();
+  for (let i = 0; i < 81; i++) { const v = s[i] & FULL; if (!p[i] && v && ROWCOL[i].some(d => (s[d] & FULL) === v)) bad.add(i); }
+  return bad;
+}
+function render() {
+  const e = T.ev[pos], s = snap(T, pos), mc = algoId === 'min-conflicts';
+  const hl = new Set(), cls = {};
+  const add = (i, c) => { cls[i] = (cls[i] || '') + ' ' + c; };
+  if (['select', 'assign', 'clash', 'branch', 'order'].includes(e.k)) PEERS[e.c].forEach(d => hl.add(d));
+  if (e.k === 'hidden' || e.k === 'nohome') UNITS[e.u].forEach(d => hl.add(d));
+  if (e.k === 'mcpick') e.cand.forEach(d => hl.add(d));
+  const focus = pin ?? hover;
+  if (focus !== null) UNITS.forEach(u => { if (u.includes(focus)) u.forEach(d => add(d, 'u')); });
+  hl.forEach(d => add(d, 'peer'));
+  const bad = mc ? conflicts(s) : new Set();
+  bad.forEach(d => add(d, 'bad'));
+  if (e.k === 'wipe') add(e.c, 'bad');
+  if (e.o !== undefined) add(e.o, 'src');
+  if (e.c !== undefined) add(e.c, e.k === 'undo' || e.k === 'dead' || e.k === 'clash' ? 'back' : 'cur');
+  if (pin !== null) add(pin, 'pin');
+  let h = '';
+  for (let i = 0; i < 81; i++) {
+    const dom = s[i] & FULL, fl = s[i] >> 12, r = Math.floor(i / 9), c = i % 9;
+    let k = 'c' + (c === 2 || c === 5 ? ' br' : '') + (r === 2 || r === 5 ? ' bb' : '') + (cls[i] || '');
+    let inner;
+    if (fl) { k += fl === 1 ? ' g' : fl === 2 ? ' a' : ' m'; inner = `<b>${one(dom)}</b>`; }
+    else if (!dom) inner = '<i class="empty">∅</i>';
+    else {
+      if (PC[dom] === 1 && !(e.k === 'prune' && e.c === i)) { h += `<div class="${k}" data-i="${i}" role="gridcell" aria-label="linha ${r + 1}, coluna ${c + 1}"><b class="f">${one(dom)}</b></div>`; continue; }
+      inner = '<span class="pm">';
+      for (let v = 1; v <= 9; v++) {
+        const gone = e.k === 'prune' && e.c === i && e.v === v;
+        inner += gone ? `<span class="gone">${v}</span>` : `<span>${(dom >> v) & 1 ? v : ''}</span>`;
+      }
+      inner += '</span>';
+    }
+    h += `<div class="${k}" data-i="${i}" role="gridcell" aria-label="linha ${r + 1}, coluna ${c + 1}">${inner}</div>`;
+  }
+  $('grid').innerHTML = h;
+
+  $('now').innerHTML = `<span class="k ${TONE[e.k] || ''}">${LABEL[e.k]}</span><h3>${ALGOS.find(a => a.id === algoId).name}</h3><p>${describe(e, s)}</p>` +
+    (T.truncated && pos === T.ev.length - 1 ? `<p class="err">O rastro foi limitado a ${fmt(T.cap)} passos para caber no navegador. ${fullNote()}</p>` : '');
+
+  let fixed = 0, space = 0;
+  for (let i = 0; i < 81; i++) { const n = PC[s[i] & FULL]; if (n === 1) fixed++; if (n > 1) space += Math.log10(n); }
+  const sp = space < 0.5 ? '1' : `10<sup>${Math.round(space)}</sup>`;
+  const figs = mc
+    ? [['Trocas avaliadas', fmt(e.n)], ['Reinícios', fmt(e.b)], ['Iterações', fmt(e.it ?? 0)], ['Conflitos', fmt(score([...s].map(v => one(v & FULL))))]]
+    : [[algoId === 'ortools' ? 'Ramificações' : 'Nós', fmt(e.n)], [algoId === 'ortools' ? 'Conflitos' : 'Retrocessos', fmt(e.b)], ['Casas com |D| = 1', `${fixed} / 81`], ['Espaço restante', sp]];
+  $('figs').innerHTML = figs.map(([l, v]) => `<div class="fig2"><span>${l}</span><strong>${v}</strong></div>`).join('');
+
+  inspect(focus ?? e.c ?? null, s, mc);
+  drawTree();
+  $('scrub').value = pos;
+  $('pos').textContent = `${fmt(pos)} / ${fmt(T.ev.length - 1)}`;
+  $('bBack').disabled = $('bReset').disabled = pos === 0;
+  $('bStep').disabled = $('bNext').disabled = $('bEnd').disabled = pos === T.ev.length - 1;
+  $('bPlay').textContent = playing ? '❚❚ Pausar' : '▶ Rodar';
+}
+function inspect(i, s, mc) {
+  if (i === null || i === undefined) { $('insp').innerHTML = '<h3>Inspetor</h3><p class="dom">Passe o mouse ou toque numa casa para ver a variável, o domínio e as restrições dela.</p>'; return; }
+  const dom = s[i] & FULL, fl = s[i] >> 12, r = Math.floor(i / 9), c = i % 9;
+  const state = fl === 1 ? `Pista: domínio {${one(dom)}}` : fl === 3 ? `Valor atual: ${one(dom)} (casa livre, pode ser trocada)` : fl === 2 ? `Atribuída: ${one(dom)}, domínio {${one(dom)}}` : `D = ${set(dom)} · |D| = ${PC[dom]}`;
+  const rows = [r, 9 + c, 18 + boxOf(i)].map(u => {
+    const vs = UNITS[u].map(j => { const f = s[j] >> 12; return f ? one(s[j] & FULL) : 0; });
+    const cnt = {}; vs.forEach(v => { if (v) cnt[v] = (cnt[v] || 0) + 1; });
+    const ok = Object.values(cnt).every(n => n === 1);
+    return `<div class="unit"><span>Alldiff(${unitName(u)})</span><span class="cells9">${UNITS[u].map((j, k) => `<i class="${j === i ? 'me' : ''} ${vs[k] && cnt[vs[k]] > 1 ? 'dup' : ''}">${vs[k] || '·'}</i>`).join('')}</span><span class="${ok ? 'ok' : 'no'}" title="${ok ? 'satisfeita até agora' : 'violada'}">${ok ? '✓' : '✗'}</span></div>`;
+  }).join('');
+  $('insp').innerHTML = `<h3>Variável ${X(i)} · casa ${i}${pin === i ? ' (fixada)' : ''}</h3><p class="dom">${state}</p>${rows}<p class="note" style="margin:10px 0 0">20 vizinhos: 8 na linha, 8 na coluna e 4 só do bloco. ${pin === i ? 'Toque de novo para soltar.' : 'Clique para fixar o inspetor nesta casa.'}</p>`;
+}
+
+/* ---------- Árvore de busca (ou curva de conflitos no Min-Conflicts) ---------- */
+let tree = null, series = null, pts = [];
+function buildTree() {
+  tree = null; series = null;
+  if (algoId === 'min-conflicts') {
+    series = [];
+    T.ev.forEach((e, i) => { if (e.k === 'mcinit' || e.k === 'mcswap') series.push({ i, it: e.it, y: e.x, r: e.k === 'mcinit' }); });
+    return;
+  }
+  const nodes = [{ ev: 0, parent: -1, depth: 0, undone: Infinity, kids: [] }], stack = [0];
+  T.ev.forEach((e, i) => {
+    if (e.k === 'assign' || e.k === 'branch') {
+      const id = nodes.length;
+      nodes.push({ ev: i, parent: stack[stack.length - 1], depth: stack.length, c: e.c, v: e.v, n: e.n, undone: Infinity, kids: [] });
+      nodes[stack[stack.length - 1]].kids.push(id);
+      stack.push(id);
+    } else if (e.k === 'undo') nodes[stack.pop()].undone = i;
+  });
+  let leaf = 0, maxDepth = 0;
+  const lay = id => {
+    const n = nodes[id];
+    maxDepth = Math.max(maxDepth, n.depth);
+    if (!n.kids.length) n.x = leaf++;
+    else { n.kids.forEach(lay); n.x = (nodes[n.kids[0]].x + nodes[n.kids[n.kids.length - 1]].x) / 2; }
+  };
+  lay(0);
+  tree = { nodes, leaves: leaf, maxDepth };
+}
+const col = id => getComputedStyle($(id)).color;
+function drawTree() {
+  const cv = $('tree'), W = cv.clientWidth, H = cv.clientHeight;
+  if (!W || !H) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const C = { ink: col('pInk'), blue: col('pBlue'), red: col('pRed'), soft: col('pSoft'), line: col('pLine'), bg: col('pBg') };
+  g.font = '600 13px Archivo, system-ui, sans-serif';
+  g.lineJoin = 'round';
+  const label = (txt, x, y, color) => {
+    const w = g.measureText(txt).width, lx = x + 10 + w > W - 4 ? x - 10 - w : x + 10;
+    g.lineWidth = 4; g.strokeStyle = C.bg; g.strokeText(txt, lx, y + 4);
+    g.fillStyle = color; g.fillText(txt, lx, y + 4);
+  };
+  pts = [];
+  if (series) {
+    $('treeTitle').textContent = 'Conflitos ao longo da busca';
+    const vis = series.filter(p => p.i <= pos), last = series[series.length - 1] || { it: 1 };
+    const maxIt = Math.max(1, last.it), maxY = series.reduce((m, p) => Math.max(m, p.y), 1);
+    const L = 34, R = 14, Tp = 14, B = 22, sx = it => L + (it / maxIt) * (W - L - R), sy = y => Tp + (1 - y / maxY) * (H - Tp - B);
+    g.strokeStyle = C.line; g.lineWidth = 1; g.beginPath(); g.moveTo(L, sy(0)); g.lineTo(W - R, sy(0)); g.stroke();
+    g.fillStyle = C.soft; g.fillText(String(maxY), 6, sy(maxY) + 4); g.fillText('0', 18, sy(0) + 4);
+    g.fillText(`${fmt(maxIt)} trocas`, W - R - g.measureText(`${fmt(maxIt)} trocas`).width, H - 5);
+    g.setLineDash([4, 4]); g.strokeStyle = C.red;
+    vis.filter(p => p.r && p.it > 0).forEach(p => { g.beginPath(); g.moveTo(sx(p.it), Tp); g.lineTo(sx(p.it), sy(0)); g.stroke(); });
+    g.setLineDash([]); g.strokeStyle = C.blue; g.lineWidth = 2; g.beginPath();
+    if (vis.length < 4000) vis.forEach((p, k) => { const x = sx(p.it), y = sy(p.y); if (k && !p.r) g.lineTo(x, y); else g.moveTo(x, y); pts.push({ x, y, p }); });
+    else {
+      g.lineWidth = 1.5;
+      let colX = -1, lo = null, hi = null;
+      const flush = () => { if (lo) { g.moveTo(colX, sy(lo.y)); g.lineTo(colX, sy(hi.y) - 0.5); pts.push({ x: colX, y: sy(lo.y), p: lo }); } };
+      for (const p of vis) { const x = Math.round(sx(p.it)); if (x !== colX) { flush(); colX = x; lo = hi = p; } else { if (p.y < lo.y) lo = p; if (p.y > hi.y) hi = p; } }
+      flush();
+    }
+    g.stroke();
+    const cur = vis[vis.length - 1];
+    if (cur) { g.fillStyle = C.blue; g.beginPath(); g.arc(sx(cur.it), sy(cur.y), 5, 0, 7); g.fill(); label(`${cur.y} conflitos`, sx(cur.it), sy(cur.y), C.ink); }
+    $('treeStats').textContent = `iteração ${fmt(cur ? cur.it : 0)} · reinícios ${vis.filter(p => p.r).length - 1 < 0 ? 0 : vis.filter(p => p.r).length - 1}`;
+    $('treeCap').innerHTML = 'Busca local não tem árvore: ela anda sobre grades completas. A linha mostra os conflitos em linhas e colunas a cada troca; uma linha vermelha tracejada marca um reinício. Platôs longos são mínimos locais.';
+    return;
+  }
+  $('treeTitle').textContent = 'Árvore de busca';
+  const { nodes, leaves, maxDepth } = tree;
+  const P = 14, sx = x => (leaves <= 1 ? W / 2 : P + (x / (leaves - 1)) * (W - 2 * P)), sy = d => (maxDepth ? P + (d / maxDepth) * (H - 2 * P) : H / 2);
+  let k = 1; while (k < nodes.length && nodes[k].ev <= pos) k++;
+  const r = Math.max(1.6, Math.min(6, (W - 2 * P) / Math.max(1, leaves) / 2.5));
+  let failed = 0, cur = 0, gone = -1;
+  const fail = new Path2D(), path = new Path2D();
+  for (let i = 1; i < k; i++) {
+    const n = nodes[i], p = nodes[n.parent], dead = n.undone <= pos, P2 = dead ? fail : path;
+    if (dead) failed++; else cur = i;
+    if (n.undone === pos) gone = i;
+    P2.moveTo(sx(p.x), sy(p.depth)); P2.lineTo(sx(n.x), sy(n.depth));
+    pts.push({ x: sx(n.x), y: sy(n.depth), n });
+  }
+  g.lineWidth = 1; g.strokeStyle = C.red; g.globalAlpha = .55; g.stroke(fail); g.globalAlpha = 1;
+  g.lineWidth = 2.5; g.strokeStyle = C.blue; g.stroke(path);
+  for (const q of pts) { g.fillStyle = q.n.undone <= pos ? C.red : C.blue; g.beginPath(); g.arc(q.x, q.y, q.n.undone <= pos ? r * .8 : r, 0, 7); g.fill(); }
+  g.fillStyle = C.ink; g.beginPath(); g.arc(sx(nodes[0].x), sy(0), 5, 0, 7); g.fill();
+  label('início', sx(nodes[0].x), sy(0), C.soft);
+  const ring = (i, color) => { const n = nodes[i]; g.lineWidth = 3; g.strokeStyle = color; g.beginPath(); g.arc(sx(n.x), sy(n.depth), r + 5, 0, 7); g.stroke(); label(`${X(n.c).replace(/<\/?sub>/g, '')} = ${n.v}`.replace('X', 'X '), sx(n.x), sy(n.depth), color); };
+  if (gone > 0) ring(gone, C.red); else if (cur) ring(cur, C.blue);
+  const depthNow = cur ? nodes[cur].depth : 0;
+  $('treeStats').textContent = `${fmt(k - 1)} nós · ${fmt(failed)} desfeitos · profundidade ${depthNow} de ${maxDepth}`;
+  $('treeCap').innerHTML = nodes.length === 1
+    ? 'A propagação do AllDifferent resolveu sem nenhuma ramificação: a árvore é só a raiz. É o que o CP-SAT fez em 179 dos 181 puzzles da rodada oficial.'
+    : `<span style="color:var(--blue);font-weight:700">Azul</span>: caminho atual, da raiz até a atribuição em jogo. <span style="color:var(--red);font-weight:700">Vermelho</span>: ramos desfeitos por retrocesso. Cada nó é uma atribuição, e a altura total é o número de casas vazias.${algoId === 'backtracking' ? ' Valores barrados pelo teste de vizinhos não viram nó.' : ''} Clique num nó para ir até ele.`;
+}
+function nearest(ev) {
+  const b = $('tree').getBoundingClientRect(), x = ev.clientX - b.left, y = ev.clientY - b.top;
+  let best = null, bd = 144;
+  for (const q of pts) { const d = (q.x - x) ** 2 + (q.y - y) ** 2; if (d < bd) { bd = d; best = q; } }
+  return best;
+}
+$('tree').addEventListener('mousemove', ev => {
+  const q = nearest(ev), tip = $('tip');
+  if (!q) { tip.hidden = true; return; }
+  tip.hidden = false;
+  tip.innerHTML = q.n ? `${X(q.n.c)} = ${q.n.v} · nó nº ${fmt(q.n.n)}${q.n.undone <= pos ? ' · desfeito' : ''}` : `iteração ${fmt(q.p.it)}: ${q.p.y} conflitos`;
+  const w = $('tfig').clientWidth;
+  tip.style.left = Math.min(q.x + 12, w - tip.offsetWidth - 4) + 'px';
+  tip.style.top = Math.max(0, q.y - 34) + 'px';
+});
+$('tree').addEventListener('mouseleave', () => { $('tip').hidden = true; });
+$('tree').addEventListener('click', ev => { const q = nearest(ev); if (q) { stop(); go(q.n ? q.n.ev : q.p.i); } });
+const treeRO = new ResizeObserver(() => { if (T) drawTree(); });
+treeRO.observe($('tfig'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (T) drawTree(); });
+new MutationObserver(() => { if (T) drawTree(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+function build(startMid) {
+  p = parse(puzzle);
+  const algo = ALGOS.find(a => a.id === algoId);
+  T = makeTrace(true, 250000);
+  R = algo.run(p, T, seed);
+  $('scrub').max = T.ev.length - 1;
+  buildTree();
+  pos = 0;
+  if (startMid) { const k = T.ev.findIndex(e => DEC.has(e.k)); pos = k > 0 ? k : 0; }
+  $('algo').value = algoId;
+  $('seedBox').hidden = algoId !== 'min-conflicts';
+  const [rate, med] = OFFICIAL[algoId];
+  $('about').innerHTML = `${ABOUT[algoId]}<br><strong>Rodada oficial, 181 puzzles:</strong> resolveu ${rate}, mediana de ${med}.`;
+  stop();
+  render();
+  markRow();
+}
+function fullNote() {
+  const F = cmpRes[algoId];
+  if (!F) return 'Calculando a execução completa…';
+  if (F.truncated) return `A execução completa passa de ${fmt(F.nodes - 1)} nós; a demonstração para aí.`;
+  if (algoId === 'min-conflicts') return F.solved ? `A execução completa zera os conflitos com ${fmt(F.nodes)} trocas avaliadas.` : `A execução completa desiste depois de ${fmt(F.nodes)} trocas avaliadas e ${F.bt} reinícios, sem zerar os conflitos.`;
+  return `A execução completa ${F.solved ? 'resolve' : 'termina'} com ${fmt(F.nodes)} nós e ${fmt(F.bt)} retrocessos.`;
+}
+const WORKER_SRC = `${document.getElementById('eng').textContent}
+onmessage = ({ data }) => {
+  const p = parse(data.puzzle);
+  for (const a of ALGOS) {
+    const lim = a.id === 'min-conflicts' ? Infinity : 3e6;
+    const t = makeTrace(false, 0, lim);
+    let t0 = performance.now();
+    const r = a.run(p, t, data.seed);
+    let ms = performance.now() - t0;
+    if (ms < 50 && !r.truncated) {
+      let n = 0, sum = 0;
+      while (sum < 60 && n < 200) { t0 = performance.now(); a.run(p, makeTrace(false, 0, lim), data.seed); sum += performance.now() - t0; n++; }
+      ms = sum / n;
+    }
+    postMessage({ job: data.job, id: a.id, nodes: r.nodes, bt: r.bt, solved: r.solved, truncated: !!r.truncated, steps: t.count, ms });
+  }
+};`;
+function status(r) {
+  if (!r) return ' <span class="pend">calculando…</span>';
+  if (r.solved) return '';
+  if (r.truncated) return ' <span class="no">parou no limite</span>';
+  return ` <span class="no">${r.id === 'min-conflicts' ? 'desistiu' : 'sem solução'}</span>`;
+}
+function fmtMs(ms) {
+  if (ms >= 1000) return `${(ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2, minimumFractionDigits: 2 })} s`;
+  const d = ms < 10 ? 2 : ms < 100 ? 1 : 0;
+  return `${ms.toLocaleString('pt-BR', { maximumFractionDigits: d, minimumFractionDigits: d })} ms`;
+}
+function drawCmp() {
+  const max = Math.max(1, ...Object.values(cmpRes).map(r => r.nodes));
+  $('cmp').tBodies[0].innerHTML = ALGOS.map(a => {
+    const r = cmpRes[a.id];
+    const lim = r && r.truncated ? '> ' : '';
+    return `<tr data-a="${a.id}" style="cursor:pointer"><td>${a.name}${status(r)}</td><td class="n">${r ? lim + fmt(r.nodes) : '…'}</td><td class="bw"><div class="bar" style="width:${r ? (Math.log10(r.nodes + 1) / Math.log10(max + 1)) * 100 : 0}%"></div></td><td class="n">${r ? fmt(r.bt) : '…'}</td><td class="n">${r ? lim + fmt(r.steps) : '…'}</td><td class="n">${r ? lim + fmtMs(r.ms) : '…'}</td></tr>`;
+  }).join('');
+  markRow();
+}
+function compare() {
+  cmpRes = {}; job++;
+  drawCmp();
+  const done = d => { if (d.job !== job) return; cmpRes[d.id] = d; drawCmp(); if (d.id === algoId && T.truncated) render(); };
+  try {
+    if (worker) worker.terminate();
+    worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })));
+    worker.onmessage = ev => done(ev.data);
+    worker.onerror = () => { worker = null; compareInline(); };
+    worker.postMessage({ puzzle, seed, job });
+  } catch (err) { worker = null; compareInline(); }
+}
+function compareInline() {
+  const my = job;
+  ALGOS.forEach((a, k) => setTimeout(() => {
+    if (my !== job) return;
+    const t = makeTrace(false, 0, a.id === 'min-conflicts' ? 2e5 : 3e6), t0 = performance.now(), r = a.run(p, t, seed);
+    cmpRes[a.id] = { id: a.id, nodes: r.nodes, bt: r.bt, solved: r.solved, truncated: !!r.truncated, steps: t.count, ms: performance.now() - t0 };
+    drawCmp(); if (a.id === algoId && T.truncated) render();
+  }, 20 * k));
+}
+function markRow() { for (const tr of $('cmp').tBodies[0].rows) tr.classList.toggle('sel', tr.dataset.a === algoId); }
+
+function go(n) { pos = Math.max(0, Math.min(T.ev.length - 1, n)); render(); }
+function nextDecision() { let k = pos + 1; while (k < T.ev.length - 1 && !DEC.has(T.ev[k].k)) k++; go(k); }
+function stop() { playing = false; }
+function loop(t) {
+  if (playing) {
+    acc += Math.min(t - last, 250) / 1000 * SPEEDS[+$('speed').value];
+    const n = Math.floor(acc);
+    if (n) { acc -= n; go(pos + n); if (pos === T.ev.length - 1) { playing = false; render(); } }
+  }
+  last = t;
+  requestAnimationFrame(loop);
+}
+const showSpeed = () => { $('spd').textContent = `${SPEEDS[+$('speed').value]} passos/s`; };
+
+$('bStep').onclick = () => { stop(); go(pos + 1); };
+$('bBack').onclick = () => { stop(); go(pos - 1); };
+$('bReset').onclick = () => { stop(); go(0); };
+$('bNext').onclick = () => { stop(); nextDecision(); };
+$('bEnd').onclick = () => { stop(); go(T.ev.length - 1); };
+$('bPlay').onclick = () => { if (pos === T.ev.length - 1) pos = 0; playing = !playing; acc = 0; render(); };
+$('scrub').oninput = () => { stop(); go(+$('scrub').value); };
+$('speed').oninput = showSpeed;
+$('algo').onchange = () => { algoId = $('algo').value; build(false); };
+$('seed').onchange = () => { seed = Math.max(0, Math.floor(+$('seed').value || 0)); build(false); compare(); };
+$('pz').onchange = () => {
+  const v = $('pz').value;
+  $('customBox').hidden = v !== 'custom';
+  if (v !== 'custom') { puzzle = v; pin = null; build(false); compare(); }
+};
+$('bLoad').onclick = () => {
+  const q = parse($('custom').value), err = $('err');
+  const bad = !q ? 'A grade precisa ter 81 caracteres entre 0 e 9 ou ponto.' : clueConflict(q) ? `Pistas conflitantes em ${X(clueConflict(q)[0])} e ${X(clueConflict(q)[1])}.` : '';
+  err.hidden = !bad; err.innerHTML = bad;
+  if (bad) return;
+  puzzle = q.join(''); pin = null; build(false); compare();
+};
+$('cmp').onclick = ev => { const tr = ev.target.closest('tr[data-a]'); if (tr) { algoId = tr.dataset.a; build(false); $('grid').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } };
+$('grid').addEventListener('mouseover', ev => { const c = ev.target.closest('.c'); if (c && +c.dataset.i !== hover) { hover = +c.dataset.i; render(); } });
+$('grid').addEventListener('mouseleave', () => { hover = null; render(); });
+$('grid').addEventListener('click', ev => { const c = ev.target.closest('.c'); if (!c) return; const i = +c.dataset.i; pin = pin === i ? null : i; render(); });
+document.addEventListener('keydown', ev => {
+  if (ev.target.closest('input,select,textarea')) return;
+  const k = ev.key;
+  if (k === 'ArrowRight') { stop(); go(pos + 1); } else if (k === 'ArrowLeft') { stop(); go(pos - 1); }
+  else if (k === ' ') { $('bPlay').click(); } else if (k === 'n' || k === 'N') { stop(); nextDecision(); }
+  else if (k === 'End') { stop(); go(T.ev.length - 1); } else if (k === 'Home') { stop(); go(0); } else return;
+  ev.preventDefault();
+});
+
+function start(saved) {
+  if (saved && saved.algo && ALGOS.some(a => a.id === saved.algo)) {
+    algoId = saved.algo; seed = saved.seed ?? seed; $('seed').value = seed;
+    if (parse(saved.puzzle)) puzzle = saved.puzzle;
+    if ([...$('pz').options].some(o => o.value === puzzle)) $('pz').value = puzzle;
+    else { $('pz').value = 'custom'; $('customBox').hidden = false; $('custom').value = puzzle; }
+    build(false); go(saved.pos || 0);
+  } else build(true);
+  showSpeed();
+  requestAnimationFrame(t => { last = t; loop(t); });
+  setTimeout(compare, 30);
+}
+window.claude?.hot?.snapshot?.(() => ({ algo: algoId, puzzle, seed, pos }));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
